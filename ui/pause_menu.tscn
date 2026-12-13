@@ -1,0 +1,499 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/pause_menu.gd" id="menu"]
+[ext_resource type="Texture2D" path="res://songs/meadow/cover.svg" id="art0"]
+
+[sub_resource type="SystemFont" id="body"]
+font_names = PackedStringArray("Segoe UI", "Arial")
+font_weight = 650
+
+[sub_resource type="SystemFont" id="bold"]
+font_names = PackedStringArray("Segoe UI", "Arial")
+font_weight = 900
+font_italic = true
+
+[sub_resource type="StyleBoxFlat" id="play"]
+bg_color = Color(0.816, 0.98, 0.447, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+content_margin_left = 24.0
+
+[sub_resource type="StyleBoxFlat" id="play_hover"]
+bg_color = Color(0.9, 1, 0.69, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+content_margin_left = 24.0
+
+[sub_resource type="StyleBoxFlat" id="play_down"]
+bg_color = Color(0.65, 0.79, 0.34, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+content_margin_left = 24.0
+
+[sub_resource type="StyleBoxFlat" id="idle"]
+bg_color = Color(0.17, 0.245, 0.235, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+content_margin_left = 24.0
+
+[sub_resource type="StyleBoxFlat" id="hover"]
+bg_color = Color(0.245, 0.34, 0.30, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+content_margin_left = 24.0
+
+[sub_resource type="StyleBoxFlat" id="down"]
+bg_color = Color(0.13, 0.18, 0.17, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+content_margin_left = 24.0
+
+[sub_resource type="StyleBoxFlat" id="focus"]
+bg_color = Color(0, 0, 0, 0)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+border_width_left = 2
+expand_margin_left = 4.0
+border_width_right = 2
+expand_margin_right = 4.0
+border_width_top = 2
+expand_margin_top = 4.0
+border_width_bottom = 2
+expand_margin_bottom = 4.0
+border_color = Color(0.94, 0.99, 0.84, 1)
+
+[sub_resource type="StyleBoxFlat" id="cap"]
+bg_color = Color(0.02, 0.06, 0.07, 0.31)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_left = 5
+corner_radius_bottom_right = 5
+
+[node name="PauseMenu" type="Control"]
+offset_left = 0
+offset_top = 0
+offset_right = 1280
+offset_bottom = 720
+script = ExtResource("menu")
+
+[node name="Shade" type="ColorRect" parent="."]
+offset_left = 0
+offset_top = 0
+offset_right = 1280
+offset_bottom = 720
+mouse_filter = 2
+color = Color(0.0314, 0.0549, 0.0667, 0.8706)
+
+
+[node name="Card" type="Control" parent="."]
+offset_left = 163
+offset_top = 62
+offset_right = 1117
+offset_bottom = 658
+mouse_filter = 2
+pivot_offset = Vector2(477, 298)
+
+[node name="Plate" type="Polygon2D" parent="Card"]
+position = Vector2(0, 0)
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+polygon = PackedVector2Array(30, 0, 954, 0, 954, 564, 922, 596, 0, 596, 0, 30)
+antialiased = true
+
+
+[node name="Line" type="ColorRect" parent="Card"]
+offset_left = 38
+offset_top = 0
+offset_right = 954
+offset_bottom = 4
+mouse_filter = 2
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+
+
+[node name="Cover" type="TextureRect" parent="Card"]
+offset_left = 42
+offset_top = 47
+offset_right = 368
+offset_bottom = 373
+mouse_filter = 2
+texture = ExtResource("art0")
+expand_mode = 1
+texture_filter = 4
+
+
+[node name="Song" type="Label" parent="Card"]
+offset_left = 42
+offset_top = 379
+offset_right = 420
+offset_bottom = 440
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 32
+text = "Meadow Walk"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Info" type="Label" parent="Card"]
+offset_left = 42
+offset_top = 439
+offset_right = 384
+offset_bottom = 469
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 17
+text = "SC + FX"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Header" type="Label" parent="Card"]
+offset_left = 434
+offset_top = 42
+offset_right = 884
+offset_bottom = 80
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 20
+text = "PAUSED    /    CURRENT SCORE"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Points" type="Label" parent="Card"]
+offset_left = 426
+offset_top = 74
+offset_right = 922
+offset_bottom = 181
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 72
+text = "0,000,000"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Separator" type="ColorRect" parent="Card"]
+offset_left = 434
+offset_top = 192
+offset_right = 900
+offset_bottom = 194
+mouse_filter = 2
+color = Color(1.0000, 1.0000, 1.0000, 0.1451)
+
+
+[node name="Type0" type="Label" parent="Card"]
+offset_left = 434
+offset_top = 208
+offset_right = 736
+offset_bottom = 240
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "MAX COMBO"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Value0" type="Label" parent="Card"]
+offset_left = 718
+offset_top = 208
+offset_right = 898
+offset_bottom = 240
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Type1" type="Label" parent="Card"]
+offset_left = 434
+offset_top = 242
+offset_right = 736
+offset_bottom = 274
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "PERFECT+"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Value1" type="Label" parent="Card"]
+offset_left = 718
+offset_top = 242
+offset_right = 898
+offset_bottom = 274
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Type2" type="Label" parent="Card"]
+offset_left = 434
+offset_top = 276
+offset_right = 736
+offset_bottom = 308
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "PERFECT"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Value2" type="Label" parent="Card"]
+offset_left = 718
+offset_top = 276
+offset_right = 898
+offset_bottom = 308
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Type3" type="Label" parent="Card"]
+offset_left = 434
+offset_top = 310
+offset_right = 736
+offset_bottom = 342
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "GREAT"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Value3" type="Label" parent="Card"]
+offset_left = 718
+offset_top = 310
+offset_right = 898
+offset_bottom = 342
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Type4" type="Label" parent="Card"]
+offset_left = 434
+offset_top = 344
+offset_right = 736
+offset_bottom = 376
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "GOOD"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Value4" type="Label" parent="Card"]
+offset_left = 718
+offset_top = 344
+offset_right = 898
+offset_bottom = 376
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Type5" type="Label" parent="Card"]
+offset_left = 434
+offset_top = 378
+offset_right = 736
+offset_bottom = 410
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "MISS"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Value5" type="Label" parent="Card"]
+offset_left = 718
+offset_top = 378
+offset_right = 898
+offset_bottom = 410
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Divider" type="ColorRect" parent="Card"]
+offset_left = 42.0
+offset_top = 483.0
+offset_right = 912.0
+offset_bottom = 485.0
+color = Color(1, 1, 1, 0.14)
+mouse_filter = 2
+
+[node name="Actions" type="HBoxContainer" parent="Card"]
+offset_left = 42.0
+offset_top = 505.0
+offset_right = 912.0
+offset_bottom = 565.0
+theme_override_constants/separation = 18
+
+[node name="Resume" type="Button" parent="Card/Actions"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.08, 0.125, 0.12, 1)
+theme_override_colors/font_hover_color = Color(0.08, 0.125, 0.12, 1)
+theme_override_colors/font_pressed_color = Color(0.08, 0.125, 0.12, 1)
+theme_override_colors/font_focus_color = Color(0.08, 0.125, 0.12, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.08, 0.125, 0.12, 1)
+theme_override_styles/normal = SubResource("play")
+theme_override_styles/hover = SubResource("play_hover")
+theme_override_styles/pressed = SubResource("play_down")
+theme_override_styles/focus = SubResource("focus")
+text = "Resume"
+alignment = 0
+
+[node name="Key" type="Label" parent="Card/Actions/Resume"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -70.0
+offset_top = -15.0
+offset_right = -18.0
+offset_bottom = 15.0
+mouse_filter = 2
+theme_override_styles/normal = SubResource("cap")
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.08, 0.125, 0.12, 1)
+text = "ESC"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Restart" type="Button" parent="Card/Actions"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.97, 0.975, 0.93, 1)
+theme_override_colors/font_hover_color = Color(0.97, 0.975, 0.93, 1)
+theme_override_colors/font_pressed_color = Color(0.97, 0.975, 0.93, 1)
+theme_override_colors/font_focus_color = Color(0.97, 0.975, 0.93, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.97, 0.975, 0.93, 1)
+theme_override_styles/normal = SubResource("idle")
+theme_override_styles/hover = SubResource("hover")
+theme_override_styles/pressed = SubResource("down")
+theme_override_styles/focus = SubResource("focus")
+text = "Restart"
+alignment = 0
+
+[node name="Key" type="Label" parent="Card/Actions/Restart"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -70.0
+offset_top = -15.0
+offset_right = -18.0
+offset_bottom = 15.0
+mouse_filter = 2
+theme_override_styles/normal = SubResource("cap")
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.82, 0.94, 0.70, 1)
+text = "R"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TrackSelect" type="Button" parent="Card/Actions"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_default_cursor_shape = 2
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.97, 0.975, 0.93, 1)
+theme_override_colors/font_hover_color = Color(0.97, 0.975, 0.93, 1)
+theme_override_colors/font_pressed_color = Color(0.97, 0.975, 0.93, 1)
+theme_override_colors/font_focus_color = Color(0.97, 0.975, 0.93, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.97, 0.975, 0.93, 1)
+theme_override_styles/normal = SubResource("idle")
+theme_override_styles/hover = SubResource("hover")
+theme_override_styles/pressed = SubResource("down")
+theme_override_styles/focus = SubResource("focus")
+text = "Track select"
+alignment = 0
+
+[node name="Key" type="Label" parent="Card/Actions/TrackSelect"]
+layout_mode = 1
+anchors_preset = 6
+anchor_left = 1.0
+anchor_top = 0.5
+anchor_right = 1.0
+anchor_bottom = 0.5
+offset_left = -70.0
+offset_top = -15.0
+offset_right = -18.0
+offset_bottom = 15.0
+mouse_filter = 2
+theme_override_styles/normal = SubResource("cap")
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.82, 0.94, 0.70, 1)
+text = "Q"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+

@@ -1,0 +1,7 @@
+[gd_scene format=3]
+
+[node name="Spark" type="ColorRect"]
+offset_right = 3.0
+offset_bottom = 10.0
+mouse_filter = 2
+color = Color(0.941, 0.918, 0.824, 1)

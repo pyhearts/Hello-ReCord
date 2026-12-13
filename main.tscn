@@ -1,0 +1,2081 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://main.gd" id="main"]
+[ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="pause_menu"]
+[ext_resource type="Shader" path="res://stage.gdshader" id="bg"]
+[ext_resource type="Texture2D" path="res://ui/record.svg" id="vinyl"]
+[ext_resource type="Texture2D" path="res://songs/meadow/cover.svg" id="art0"]
+[ext_resource type="Texture2D" path="res://songs/cedar/cover.svg" id="art1"]
+[ext_resource type="Texture2D" path="res://songs/orbit/cover.svg" id="art2"]
+[sub_resource type="ShaderMaterial" id="stage"]
+shader = ExtResource("bg")
+
+[sub_resource type="Gradient" id="fade"]
+colors = PackedColorArray(0.76, 1, 0.5, 0, 0.76, 1, 0.5, 0.47)
+
+[sub_resource type="GradientTexture2D" id="light"]
+gradient = SubResource("fade")
+fill_to = Vector2(0, 1)
+
+[sub_resource type="SystemFont" id="body"]
+font_names = PackedStringArray("Segoe UI", "Arial")
+font_weight = 650
+
+[sub_resource type="SystemFont" id="bold"]
+font_names = PackedStringArray("Segoe UI", "Arial")
+font_weight = 900
+font_italic = true
+
+[node name="Hello" type="Control"]
+offset_right = 1280.0
+offset_bottom = 720.0
+script = ExtResource("main")
+
+[node name="Music" type="AudioStreamPlayer" parent="."]
+volume_db = -4.0
+
+[node name="Preview" type="AudioStreamPlayer" parent="."]
+volume_db = -17.0
+
+[node name="Background" type="ColorRect" parent="."]
+offset_left = 0
+offset_top = 0
+offset_right = 1280
+offset_bottom = 720
+mouse_filter = 2
+color = Color(1.0000, 1.0000, 1.0000, 1.0000)
+material = SubResource("stage")
+
+[node name="Menu" type="Control" parent="."]
+offset_left = 0
+offset_top = 0
+offset_right = 1280
+offset_bottom = 720
+mouse_filter = 2
+
+
+[node name="Mark0" type="Polygon2D" parent="Menu"]
+position = Vector2(46, 24)
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+polygon = PackedVector2Array(6, 0, 12, 0, 6, 20, 0, 20)
+antialiased = true
+
+
+[node name="Mark1" type="Polygon2D" parent="Menu"]
+position = Vector2(56, 15)
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+polygon = PackedVector2Array(6, 0, 12, 0, 6, 38, 0, 38)
+antialiased = true
+
+
+[node name="Mark2" type="Polygon2D" parent="Menu"]
+position = Vector2(66, 20)
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+polygon = PackedVector2Array(6, 0, 12, 0, 6, 28, 0, 28)
+antialiased = true
+
+
+[node name="Mark3" type="Polygon2D" parent="Menu"]
+position = Vector2(76, 27)
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+polygon = PackedVector2Array(6, 0, 12, 0, 6, 14, 0, 14)
+antialiased = true
+
+
+[node name="Brand" type="Label" parent="Menu"]
+offset_left = 101
+offset_top = 12
+offset_right = 321
+offset_bottom = 55
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 26
+text = "Hello ReCord"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Sep" type="ColorRect" parent="Menu"]
+offset_left = 296
+offset_top = 23
+offset_right = 298
+offset_bottom = 48
+mouse_filter = 2
+color = Color(0.2784, 0.3765, 0.3529, 1.0000)
+
+
+[node name="Section" type="Label" parent="Menu"]
+offset_left = 320
+offset_top = 14
+offset_right = 625
+offset_bottom = 56
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "TRACK SELECT"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="HeaderLine" type="ColorRect" parent="Menu"]
+offset_left = 48
+offset_top = 70
+offset_right = 1232
+offset_bottom = 71
+mouse_filter = 2
+color = Color(1.0000, 1.0000, 1.0000, 0.1490)
+
+
+[node name="Mode" type="Label" parent="Menu"]
+offset_left = 996
+offset_top = 14
+offset_right = 1136
+offset_bottom = 56
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 17
+text = "4 BUTTON"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="FxTag" type="Polygon2D" parent="Menu"]
+position = Vector2(1154, 20)
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+polygon = PackedVector2Array(9, 0, 78, 0, 69, 30, 0, 30)
+antialiased = true
+
+
+[node name="Fx" type="Label" parent="Menu"]
+offset_left = 1154
+offset_top = 19
+offset_right = 1232
+offset_bottom = 49
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 18
+text = "+ FX"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Deck" type="Control" parent="Menu"]
+offset_left = 60
+offset_top = 106
+offset_right = 548
+offset_bottom = 486
+mouse_filter = 2
+
+
+[node name="Record" type="TextureRect" parent="Menu/Deck"]
+offset_left = 167
+offset_top = 10
+offset_right = 447
+offset_bottom = 290
+mouse_filter = 2
+texture = ExtResource("vinyl")
+expand_mode = 1
+texture_filter = 4
+pivot_offset = Vector2(140, 140)
+
+[node name="Shadow" type="ColorRect" parent="Menu/Deck"]
+offset_left = -8
+offset_top = 9
+offset_right = 292
+offset_bottom = 309
+mouse_filter = 2
+color = Color(0.0000, 0.0000, 0.0000, 0.3333)
+
+
+[node name="Cover" type="TextureRect" parent="Menu/Deck"]
+offset_left = 0
+offset_top = 0
+offset_right = 300
+offset_bottom = 300
+mouse_filter = 2
+texture = ExtResource("art0")
+expand_mode = 1
+texture_filter = 4
+
+
+[node name="Spine" type="ColorRect" parent="Menu/Deck"]
+offset_left = 4
+offset_top = 0
+offset_right = 6
+offset_bottom = 300
+mouse_filter = 2
+color = Color(1.0000, 1.0000, 1.0000, 0.2667)
+
+
+[node name="Bracket0" type="Polygon2D" parent="Menu/Deck"]
+position = Vector2(-10, -10)
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+polygon = PackedVector2Array(0, 0, 32, 0, 32, 3, 3, 3, 3, 32, 0, 32)
+antialiased = true
+
+
+[node name="Bracket1" type="Polygon2D" parent="Menu/Deck"]
+position = Vector2(310, 310)
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+polygon = PackedVector2Array(0, 0, -32, 0, -32, -3, -3, -3, -3, -32, 0, -32)
+antialiased = true
+
+
+[node name="CoverTitle" type="Label" parent="Menu/Deck"]
+offset_left = 15
+offset_top = 236
+offset_right = 293
+offset_bottom = 276
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 28
+text = "MEADOW WALK"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Catalog" type="Label" parent="Menu/Deck"]
+offset_left = 17
+offset_top = 276
+offset_right = 169
+offset_bottom = 296
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9412, 0.9176, 0.8235, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 11
+text = "HRC    /    001"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Bar0" type="ColorRect" parent="Menu/Deck"]
+offset_left = 227
+offset_top = 278
+offset_right = 228
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar1" type="ColorRect" parent="Menu/Deck"]
+offset_left = 231
+offset_top = 278
+offset_right = 234
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar2" type="ColorRect" parent="Menu/Deck"]
+offset_left = 235
+offset_top = 278
+offset_right = 236
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar3" type="ColorRect" parent="Menu/Deck"]
+offset_left = 239
+offset_top = 278
+offset_right = 240
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar4" type="ColorRect" parent="Menu/Deck"]
+offset_left = 243
+offset_top = 278
+offset_right = 246
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar5" type="ColorRect" parent="Menu/Deck"]
+offset_left = 247
+offset_top = 278
+offset_right = 248
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar6" type="ColorRect" parent="Menu/Deck"]
+offset_left = 251
+offset_top = 278
+offset_right = 252
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar7" type="ColorRect" parent="Menu/Deck"]
+offset_left = 255
+offset_top = 278
+offset_right = 258
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar8" type="ColorRect" parent="Menu/Deck"]
+offset_left = 259
+offset_top = 278
+offset_right = 260
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar9" type="ColorRect" parent="Menu/Deck"]
+offset_left = 263
+offset_top = 278
+offset_right = 264
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar10" type="ColorRect" parent="Menu/Deck"]
+offset_left = 267
+offset_top = 278
+offset_right = 270
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar11" type="ColorRect" parent="Menu/Deck"]
+offset_left = 271
+offset_top = 278
+offset_right = 272
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar12" type="ColorRect" parent="Menu/Deck"]
+offset_left = 275
+offset_top = 278
+offset_right = 276
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar13" type="ColorRect" parent="Menu/Deck"]
+offset_left = 279
+offset_top = 278
+offset_right = 282
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Bar14" type="ColorRect" parent="Menu/Deck"]
+offset_left = 283
+offset_top = 278
+offset_right = 284
+offset_bottom = 291
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Song" type="Label" parent="Menu/Deck"]
+offset_left = 0
+offset_top = 311
+offset_right = 488
+offset_bottom = 356
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 34
+text = "Meadow Walk"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Metadata" type="Label" parent="Menu/Deck"]
+offset_left = 2
+offset_top = 356
+offset_right = 487
+offset_bottom = 380
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "CHILL HOUSE"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Library" type="Control" parent="Menu"]
+offset_left = 600
+offset_top = 106
+offset_right = 1220
+offset_bottom = 620
+mouse_filter = 2
+
+
+[node name="Heading" type="Label" parent="Menu/Library"]
+offset_left = 0
+offset_top = -12
+offset_right = 330
+offset_bottom = 38
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 26
+text = "MUSIC LIST"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Count" type="Label" parent="Menu/Library"]
+offset_left = 445
+offset_top = -7
+offset_right = 620
+offset_bottom = 33
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "01   /   03"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Row0" type="Control" parent="Menu/Library"]
+offset_left = 0
+offset_top = 54
+offset_right = 620
+offset_bottom = 194
+mouse_filter = 2
+
+
+[node name="Plate" type="Polygon2D" parent="Menu/Library/Row0"]
+position = Vector2(0, 0)
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+polygon = PackedVector2Array(16, 0, 620, 0, 620, 124, 604, 140, 0, 140, 0, 16)
+antialiased = true
+
+
+[node name="Thumb" type="TextureRect" parent="Menu/Library/Row0"]
+offset_left = 17
+offset_top = 16
+offset_right = 125
+offset_bottom = 124
+mouse_filter = 2
+texture = ExtResource("art0")
+expand_mode = 1
+texture_filter = 4
+
+
+[node name="Number" type="Label" parent="Menu/Library/Row0"]
+offset_left = 135
+offset_top = 0
+offset_right = 179
+offset_bottom = 140
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "01"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Song" type="Label" parent="Menu/Library/Row0"]
+offset_left = 193
+offset_top = 31
+offset_right = 468
+offset_bottom = 78
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 29
+text = "Meadow Walk"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Tag" type="Label" parent="Menu/Library/Row0"]
+offset_left = 195
+offset_top = 79
+offset_right = 465
+offset_bottom = 105
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "CHILL HOUSE"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Tempo" type="Label" parent="Menu/Library/Row0"]
+offset_left = 470
+offset_top = 38
+offset_right = 544
+offset_bottom = 76
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 26
+text = "108"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="BPM" type="Label" parent="Menu/Library/Row0"]
+offset_left = 470
+offset_top = 79
+offset_right = 544
+offset_bottom = 103
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+text = "BPM"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Beat0" type="ColorRect" parent="Menu/Library/Row0"]
+offset_left = 565
+offset_top = 58
+offset_right = 569
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="Beat1" type="ColorRect" parent="Menu/Library/Row0"]
+offset_left = 572
+offset_top = 58
+offset_right = 576
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="Beat2" type="ColorRect" parent="Menu/Library/Row0"]
+offset_left = 579
+offset_top = 58
+offset_right = 583
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="Beat3" type="ColorRect" parent="Menu/Library/Row0"]
+offset_left = 586
+offset_top = 58
+offset_right = 590
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="Row1" type="Control" parent="Menu/Library"]
+offset_left = 0
+offset_top = 214
+offset_right = 620
+offset_bottom = 354
+mouse_filter = 2
+
+
+[node name="Plate" type="Polygon2D" parent="Menu/Library/Row1"]
+position = Vector2(0, 0)
+color = Color(0.1255, 0.1882, 0.1843, 1.0000)
+polygon = PackedVector2Array(16, 0, 620, 0, 620, 124, 604, 140, 0, 140, 0, 16)
+antialiased = true
+
+
+[node name="Thumb" type="TextureRect" parent="Menu/Library/Row1"]
+offset_left = 17
+offset_top = 16
+offset_right = 125
+offset_bottom = 124
+mouse_filter = 2
+texture = ExtResource("art1")
+expand_mode = 1
+texture_filter = 4
+
+
+[node name="Number" type="Label" parent="Menu/Library/Row1"]
+offset_left = 135
+offset_top = 0
+offset_right = 179
+offset_bottom = 140
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "02"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Song" type="Label" parent="Menu/Library/Row1"]
+offset_left = 193
+offset_top = 31
+offset_right = 468
+offset_bottom = 78
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 29
+text = "Cedar Rush"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Tag" type="Label" parent="Menu/Library/Row1"]
+offset_left = 195
+offset_top = 79
+offset_right = 465
+offset_bottom = 105
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "ELECTRO POP"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Tempo" type="Label" parent="Menu/Library/Row1"]
+offset_left = 470
+offset_top = 38
+offset_right = 544
+offset_bottom = 76
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 26
+text = "126"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="BPM" type="Label" parent="Menu/Library/Row1"]
+offset_left = 470
+offset_top = 79
+offset_right = 544
+offset_bottom = 103
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+text = "BPM"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Beat0" type="ColorRect" parent="Menu/Library/Row1"]
+offset_left = 565
+offset_top = 58
+offset_right = 569
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="Beat1" type="ColorRect" parent="Menu/Library/Row1"]
+offset_left = 572
+offset_top = 58
+offset_right = 576
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="Beat2" type="ColorRect" parent="Menu/Library/Row1"]
+offset_left = 579
+offset_top = 58
+offset_right = 583
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="Beat3" type="ColorRect" parent="Menu/Library/Row1"]
+offset_left = 586
+offset_top = 58
+offset_right = 590
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="Row2" type="Control" parent="Menu/Library"]
+offset_left = 0
+offset_top = 374
+offset_right = 620
+offset_bottom = 514
+mouse_filter = 2
+
+
+[node name="Plate" type="Polygon2D" parent="Menu/Library/Row2"]
+position = Vector2(0, 0)
+color = Color(0.1255, 0.1882, 0.1843, 1.0000)
+polygon = PackedVector2Array(16, 0, 620, 0, 620, 124, 604, 140, 0, 140, 0, 16)
+antialiased = true
+
+
+[node name="Thumb" type="TextureRect" parent="Menu/Library/Row2"]
+offset_left = 17
+offset_top = 16
+offset_right = 125
+offset_bottom = 124
+mouse_filter = 2
+texture = ExtResource("art2")
+expand_mode = 1
+texture_filter = 4
+
+
+[node name="Number" type="Label" parent="Menu/Library/Row2"]
+offset_left = 135
+offset_top = 0
+offset_right = 179
+offset_bottom = 140
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "03"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Song" type="Label" parent="Menu/Library/Row2"]
+offset_left = 193
+offset_top = 31
+offset_right = 468
+offset_bottom = 78
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 29
+text = "Lunar Orbit"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Tag" type="Label" parent="Menu/Library/Row2"]
+offset_left = 195
+offset_top = 79
+offset_right = 465
+offset_bottom = 105
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "FUTURE BASS"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Tempo" type="Label" parent="Menu/Library/Row2"]
+offset_left = 470
+offset_top = 38
+offset_right = 544
+offset_bottom = 76
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 26
+text = "144"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="BPM" type="Label" parent="Menu/Library/Row2"]
+offset_left = 470
+offset_top = 79
+offset_right = 544
+offset_bottom = 103
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+text = "BPM"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Beat0" type="ColorRect" parent="Menu/Library/Row2"]
+offset_left = 565
+offset_top = 58
+offset_right = 569
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="Beat1" type="ColorRect" parent="Menu/Library/Row2"]
+offset_left = 572
+offset_top = 58
+offset_right = 576
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="Beat2" type="ColorRect" parent="Menu/Library/Row2"]
+offset_left = 579
+offset_top = 58
+offset_right = 583
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="Beat3" type="ColorRect" parent="Menu/Library/Row2"]
+offset_left = 586
+offset_top = 58
+offset_right = 590
+offset_bottom = 82
+mouse_filter = 2
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+pivot_offset = Vector2(2, 12)
+
+[node name="ChartInfo" type="Control" parent="Menu"]
+offset_left = 60
+offset_top = 492
+offset_right = 548
+offset_bottom = 629
+mouse_filter = 2
+
+[node name="Divider" type="ColorRect" parent="Menu/ChartInfo"]
+offset_top = 96
+offset_right = 488
+offset_bottom = 97
+color = Color(1, 1, 1, 0.16)
+mouse_filter = 2
+
+[node name="Difficulty" type="Label" parent="Menu/ChartInfo"]
+offset_left = 0
+offset_top = 0
+offset_right = 225
+offset_bottom = 26
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "DIFFICULTY"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Notes" type="Label" parent="Menu/ChartInfo"]
+offset_left = 245
+offset_top = 0
+offset_right = 488
+offset_bottom = 26
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "203 NOTES"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Tab0" type="Control" parent="Menu/ChartInfo"]
+offset_left = 0
+offset_top = 39
+offset_right = 116
+offset_bottom = 86
+mouse_filter = 2
+
+
+[node name="Plate" type="Polygon2D" parent="Menu/ChartInfo/Tab0"]
+position = Vector2(0, 0)
+color = Color(0.1255, 0.1882, 0.1843, 1.0000)
+polygon = PackedVector2Array(9, 0, 116, 0, 107, 47, 0, 47)
+antialiased = true
+
+
+[node name="Name" type="Label" parent="Menu/ChartInfo/Tab0"]
+offset_left = 0
+offset_top = 0
+offset_right = 116
+offset_bottom = 47
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 16
+text = "NORMAL"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Tab1" type="Control" parent="Menu/ChartInfo"]
+offset_left = 124
+offset_top = 39
+offset_right = 240
+offset_bottom = 86
+mouse_filter = 2
+
+
+[node name="Plate" type="Polygon2D" parent="Menu/ChartInfo/Tab1"]
+position = Vector2(0, 0)
+color = Color(0.1255, 0.1882, 0.1843, 1.0000)
+polygon = PackedVector2Array(9, 0, 116, 0, 107, 47, 0, 47)
+antialiased = true
+
+
+[node name="Name" type="Label" parent="Menu/ChartInfo/Tab1"]
+offset_left = 0
+offset_top = 0
+offset_right = 116
+offset_bottom = 47
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 16
+text = "HARD"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Tab2" type="Control" parent="Menu/ChartInfo"]
+offset_left = 248
+offset_top = 39
+offset_right = 364
+offset_bottom = 86
+mouse_filter = 2
+
+
+[node name="Plate" type="Polygon2D" parent="Menu/ChartInfo/Tab2"]
+position = Vector2(0, 0)
+color = Color(0.1255, 0.1882, 0.1843, 1.0000)
+polygon = PackedVector2Array(9, 0, 116, 0, 107, 47, 0, 47)
+antialiased = true
+
+
+[node name="Name" type="Label" parent="Menu/ChartInfo/Tab2"]
+offset_left = 0
+offset_top = 0
+offset_right = 116
+offset_bottom = 47
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 16
+text = "MAXIMUM"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Tab3" type="Control" parent="Menu/ChartInfo"]
+offset_left = 372
+offset_top = 39
+offset_right = 488
+offset_bottom = 86
+mouse_filter = 2
+
+
+[node name="Plate" type="Polygon2D" parent="Menu/ChartInfo/Tab3"]
+position = Vector2(0, 0)
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+polygon = PackedVector2Array(9, 0, 116, 0, 107, 47, 0, 47)
+antialiased = true
+
+
+[node name="Name" type="Label" parent="Menu/ChartInfo/Tab3"]
+offset_left = 0
+offset_top = 0
+offset_right = 116
+offset_bottom = 47
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 16
+text = "SC + FX"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="BestLabel" type="Label" parent="Menu/ChartInfo"]
+offset_left = 0
+offset_top = 101
+offset_right = 210
+offset_bottom = 137
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "PERSONAL BEST"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Best" type="Label" parent="Menu/ChartInfo"]
+offset_left = 211
+offset_top = 101
+offset_right = 488
+offset_bottom = 137
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9412, 0.9176, 0.8235, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 25
+text = "0,000,000"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Footer" type="ColorRect" parent="Menu"]
+offset_left = 0
+offset_top = 646
+offset_right = 1280
+offset_bottom = 720
+mouse_filter = 2
+color = Color(0.0392, 0.0667, 0.0745, 0.9333)
+
+
+[node name="TrackBox" type="ColorRect" parent="Menu"]
+offset_left = 48
+offset_top = 669
+offset_right = 109
+offset_bottom = 697
+mouse_filter = 2
+color = Color(0.1961, 0.2549, 0.2471, 1.0000)
+
+
+[node name="Track" type="Label" parent="Menu"]
+offset_left = 48
+offset_top = 669
+offset_right = 109
+offset_bottom = 697
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+text = "←  →"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="TrackName" type="Label" parent="Menu"]
+offset_left = 119
+offset_top = 669
+offset_right = 234
+offset_bottom = 697
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "Track"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="DiffBox" type="ColorRect" parent="Menu"]
+offset_left = 198
+offset_top = 669
+offset_right = 252
+offset_bottom = 697
+mouse_filter = 2
+color = Color(0.1961, 0.2549, 0.2471, 1.0000)
+
+
+[node name="Diff" type="Label" parent="Menu"]
+offset_left = 198
+offset_top = 669
+offset_right = 252
+offset_bottom = 697
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+text = "↑  ↓"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="DiffName" type="Label" parent="Menu"]
+offset_left = 262
+offset_top = 669
+offset_right = 377
+offset_bottom = 697
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "Difficulty"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="RateBox" type="ColorRect" parent="Menu"]
+offset_left = 370
+offset_top = 669
+offset_right = 424
+offset_bottom = 697
+mouse_filter = 2
+color = Color(0.1961, 0.2549, 0.2471, 1.0000)
+
+
+[node name="Rate" type="Label" parent="Menu"]
+offset_left = 370
+offset_top = 669
+offset_right = 424
+offset_bottom = 697
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+text = "−  +"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="RateName" type="Label" parent="Menu"]
+offset_left = 434
+offset_top = 669
+offset_right = 549
+offset_bottom = 697
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "Speed"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Speed" type="Label" parent="Menu"]
+offset_left = 490
+offset_top = 666
+offset_right = 575
+offset_bottom = 700
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 19
+text = "1.0×"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Controls" type="Label" parent="Menu"]
+offset_left = 552
+offset_top = 666
+offset_right = 945
+offset_bottom = 700
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "S   D   L   ;      /      SPACE    ALT"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Start" type="Control" parent="Menu"]
+offset_left = 961
+offset_top = 646
+offset_right = 1280
+offset_bottom = 720
+mouse_filter = 2
+
+
+[node name="Button" type="Polygon2D" parent="Menu/Start"]
+position = Vector2(0, 0)
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+polygon = PackedVector2Array(28, 0, 354, 0, 354, 74, 0, 74)
+antialiased = true
+
+
+[node name="Go" type="Label" parent="Menu/Start"]
+offset_left = 53
+offset_top = 6
+offset_right = 203
+offset_bottom = 66
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 32
+text = "START"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Enter" type="Label" parent="Menu/Start"]
+offset_left = 187
+offset_top = 6
+offset_right = 263
+offset_bottom = 68
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "ENTER"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Arrow" type="Polygon2D" parent="Menu/Start"]
+position = Vector2(268, 27)
+color = Color(0.0784, 0.1255, 0.1216, 1.0000)
+polygon = PackedVector2Array(0, 0, 8, 0, 17, 10, 8, 20, 0, 20, 9, 10)
+antialiased = true
+
+
+[node name="Game" type="Control" parent="."]
+offset_left = 0
+offset_top = 0
+offset_right = 1280
+offset_bottom = 720
+mouse_filter = 2
+visible = false
+
+[node name="Left" type="Control" parent="Game"]
+offset_left = 58
+offset_top = 0
+offset_right = 338
+offset_bottom = 720
+mouse_filter = 2
+
+
+[node name="Mode" type="Label" parent="Game/Left"]
+offset_left = 0
+offset_top = 43
+offset_right = 95
+offset_bottom = 99
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 43
+text = "4B"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Info" type="Label" parent="Game/Left"]
+offset_left = 84
+offset_top = 52
+offset_right = 268
+offset_bottom = 94
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 19
+text = "SC + FX"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Rule" type="ColorRect" parent="Game/Left"]
+offset_left = 0
+offset_top = 114
+offset_right = 265
+offset_bottom = 116
+mouse_filter = 2
+color = Color(1.0000, 1.0000, 1.0000, 0.2000)
+
+
+[node name="Cover" type="TextureRect" parent="Game/Left"]
+offset_left = 0
+offset_top = 187
+offset_right = 257
+offset_bottom = 444
+mouse_filter = 2
+texture = ExtResource("art0")
+expand_mode = 1
+texture_filter = 4
+
+
+[node name="Song" type="Label" parent="Game/Left"]
+offset_left = -2
+offset_top = 455
+offset_right = 318
+offset_bottom = 513
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 32
+text = "Meadow Walk"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="BPM" type="Label" parent="Game/Left"]
+offset_left = 0
+offset_top = 510
+offset_right = 283
+offset_bottom = 538
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 17
+text = "108 BPM"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="PauseBox" type="ColorRect" parent="Game/Left"]
+offset_left = 0
+offset_top = 650
+offset_right = 52
+offset_bottom = 678
+mouse_filter = 2
+color = Color(0.1961, 0.2549, 0.2471, 1.0000)
+
+
+[node name="Pause" type="Label" parent="Game/Left"]
+offset_left = 0
+offset_top = 650
+offset_right = 52
+offset_bottom = 678
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+text = "ESC"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="PauseName" type="Label" parent="Game/Left"]
+offset_left = 62
+offset_top = 650
+offset_right = 177
+offset_bottom = 678
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+text = "Pause"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Right" type="Control" parent="Game"]
+offset_left = 957
+offset_top = 0
+offset_right = 1222
+offset_bottom = 720
+mouse_filter = 2
+
+
+[node name="Caption" type="Label" parent="Game/Right"]
+offset_left = 0
+offset_top = 56
+offset_right = 260
+offset_bottom = 86
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 17
+text = "SCORE"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Score" type="Label" parent="Game/Right"]
+offset_left = -20
+offset_top = 80
+offset_right = 270
+offset_bottom = 165
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 55
+text = "0,000,000"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Rule" type="ColorRect" parent="Game/Right"]
+offset_left = 0
+offset_top = 172
+offset_right = 265
+offset_bottom = 174
+mouse_filter = 2
+color = Color(1.0000, 1.0000, 1.0000, 0.2000)
+
+
+[node name="Rate" type="Label" parent="Game/Right"]
+offset_left = 0
+offset_top = 200
+offset_right = 140
+offset_bottom = 236
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "ACCURACY"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Accuracy" type="Label" parent="Game/Right"]
+offset_left = 111
+offset_top = 195
+offset_right = 265
+offset_bottom = 239
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9412, 0.9176, 0.8235, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 28
+text = "100.00%"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Max" type="Label" parent="Game/Right"]
+offset_left = 0
+offset_top = 255
+offset_right = 146
+offset_bottom = 289
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "MAX COMBO"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Peak" type="Label" parent="Game/Right"]
+offset_left = 143
+offset_top = 249
+offset_right = 265
+offset_bottom = 293
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 28
+text = "000"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Type0" type="Label" parent="Game/Right"]
+offset_left = 0
+offset_top = 351
+offset_right = 165
+offset_bottom = 385
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "PERFECT+"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Value0" type="Label" parent="Game/Right"]
+offset_left = 165
+offset_top = 351
+offset_right = 265
+offset_bottom = 385
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Type1" type="Label" parent="Game/Right"]
+offset_left = 0
+offset_top = 393
+offset_right = 165
+offset_bottom = 427
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9412, 0.9176, 0.8235, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "PERFECT"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Value1" type="Label" parent="Game/Right"]
+offset_left = 165
+offset_top = 393
+offset_right = 265
+offset_bottom = 427
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Type2" type="Label" parent="Game/Right"]
+offset_left = 0
+offset_top = 435
+offset_right = 165
+offset_bottom = 469
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.6784, 0.7569, 0.4706, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "GREAT"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Value2" type="Label" parent="Game/Right"]
+offset_left = 165
+offset_top = 435
+offset_right = 265
+offset_bottom = 469
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Type3" type="Label" parent="Game/Right"]
+offset_left = 0
+offset_top = 477
+offset_right = 165
+offset_bottom = 511
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9137, 0.7098, 0.5412, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "GOOD"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Value3" type="Label" parent="Game/Right"]
+offset_left = 165
+offset_top = 477
+offset_right = 265
+offset_bottom = 511
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Type4" type="Label" parent="Game/Right"]
+offset_left = 0
+offset_top = 519
+offset_right = 165
+offset_bottom = 553
+mouse_filter = 2
+theme_override_colors/font_color = Color(1.0000, 0.5765, 0.5137, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+text = "MISS"
+horizontal_alignment = 0
+vertical_alignment = 1
+
+
+[node name="Value4" type="Label" parent="Game/Right"]
+offset_left = 165
+offset_top = 519
+offset_right = 265
+offset_bottom = 553
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 20
+text = "0"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Time" type="Label" parent="Game/Right"]
+offset_left = 0
+offset_top = 642
+offset_right = 265
+offset_bottom = 678
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 18
+text = "0:00  /  1:14"
+horizontal_alignment = 2
+vertical_alignment = 1
+
+
+[node name="Base" type="ColorRect" parent="Game/Right"]
+offset_left = 0
+offset_top = 686
+offset_right = 265
+offset_bottom = 690
+mouse_filter = 2
+color = Color(1.0000, 1.0000, 1.0000, 0.2000)
+
+
+[node name="Progress" type="ColorRect" parent="Game/Right"]
+offset_left = 0
+offset_top = 686
+offset_right = 1
+offset_bottom = 690
+mouse_filter = 2
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+
+
+[node name="Highway" type="Control" parent="Game"]
+offset_left = 380
+offset_top = 0
+offset_right = 900
+offset_bottom = 720
+mouse_filter = 2
+
+
+[node name="Board" type="ColorRect" parent="Game/Highway"]
+offset_left = 0
+offset_top = 0
+offset_right = 520
+offset_bottom = 720
+mouse_filter = 2
+color = Color(0.0431, 0.0627, 0.0745, 1.0000)
+
+
+[node name="Edge0" type="ColorRect" parent="Game/Highway"]
+offset_left = 0
+offset_top = 0
+offset_right = 4
+offset_bottom = 720
+mouse_filter = 2
+color = Color(0.6784, 0.7569, 0.4706, 1.0000)
+
+
+[node name="Glow0" type="ColorRect" parent="Game/Highway"]
+offset_left = -8
+offset_top = 0
+offset_right = 0
+offset_bottom = 720
+mouse_filter = 2
+color = Color(0.8157, 0.9804, 0.4471, 0.1412)
+
+
+[node name="Edge1" type="ColorRect" parent="Game/Highway"]
+offset_left = 516
+offset_top = 0
+offset_right = 520
+offset_bottom = 720
+mouse_filter = 2
+color = Color(0.6784, 0.7569, 0.4706, 1.0000)
+
+
+[node name="Glow1" type="ColorRect" parent="Game/Highway"]
+offset_left = 520
+offset_top = 0
+offset_right = 528
+offset_bottom = 720
+mouse_filter = 2
+color = Color(0.8157, 0.9804, 0.4471, 0.1412)
+
+
+[node name="Lane0" type="ColorRect" parent="Game/Highway"]
+offset_left = 4
+offset_top = 0
+offset_right = 131
+offset_bottom = 590
+mouse_filter = 2
+color = Color(0.0667, 0.0902, 0.0980, 1.0000)
+
+
+[node name="Beam0" type="TextureRect" parent="Game/Highway"]
+offset_left = 4
+offset_top = 300
+offset_right = 131
+offset_bottom = 590
+mouse_filter = 2
+texture = SubResource("light")
+modulate = Color(1,1,1,0)
+
+[node name="Lane1" type="ColorRect" parent="Game/Highway"]
+offset_left = 132
+offset_top = 0
+offset_right = 259
+offset_bottom = 590
+mouse_filter = 2
+color = Color(0.0941, 0.1294, 0.1333, 1.0000)
+
+
+[node name="Beam1" type="TextureRect" parent="Game/Highway"]
+offset_left = 132
+offset_top = 300
+offset_right = 259
+offset_bottom = 590
+mouse_filter = 2
+texture = SubResource("light")
+modulate = Color(1,1,1,0)
+
+[node name="Lane2" type="ColorRect" parent="Game/Highway"]
+offset_left = 260
+offset_top = 0
+offset_right = 387
+offset_bottom = 590
+mouse_filter = 2
+color = Color(0.0941, 0.1294, 0.1333, 1.0000)
+
+
+[node name="Beam2" type="TextureRect" parent="Game/Highway"]
+offset_left = 260
+offset_top = 300
+offset_right = 387
+offset_bottom = 590
+mouse_filter = 2
+texture = SubResource("light")
+modulate = Color(1,1,1,0)
+
+[node name="Lane3" type="ColorRect" parent="Game/Highway"]
+offset_left = 388
+offset_top = 0
+offset_right = 515
+offset_bottom = 590
+mouse_filter = 2
+color = Color(0.0667, 0.0902, 0.0980, 1.0000)
+
+
+[node name="Beam3" type="TextureRect" parent="Game/Highway"]
+offset_left = 388
+offset_top = 300
+offset_right = 515
+offset_bottom = 590
+mouse_filter = 2
+texture = SubResource("light")
+modulate = Color(1,1,1,0)
+
+[node name="LineGlow" type="ColorRect" parent="Game/Highway"]
+offset_left = 4
+offset_top = 580
+offset_right = 516
+offset_bottom = 595
+mouse_filter = 2
+color = Color(0.8157, 0.9804, 0.4471, 0.2000)
+
+
+[node name="Notes" type="Control" parent="Game/Highway"]
+offset_left = 4
+offset_top = 0
+offset_right = 516
+offset_bottom = 590
+mouse_filter = 2
+clip_contents = true
+
+[node name="Line" type="ColorRect" parent="Game/Highway"]
+offset_left = 4
+offset_top = 588
+offset_right = 516
+offset_bottom = 592
+mouse_filter = 2
+color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+
+
+[node name="Key0" type="Control" parent="Game/Highway"]
+offset_left = 6
+offset_top = 600
+offset_right = 130
+offset_bottom = 646
+mouse_filter = 2
+
+
+[node name="Base" type="ColorRect" parent="Game/Highway/Key0"]
+offset_left = 0
+offset_top = 0
+offset_right = 124
+offset_bottom = 46
+mouse_filter = 2
+color = Color(0.1490, 0.1882, 0.1843, 1.0000)
+
+
+[node name="Stripe" type="ColorRect" parent="Game/Highway/Key0"]
+offset_left = 0
+offset_top = 0
+offset_right = 124
+offset_bottom = 3
+mouse_filter = 2
+color = Color(0.9412, 0.9176, 0.8235, 1.0000)
+
+
+[node name="Label" type="Label" parent="Game/Highway/Key0"]
+offset_left = 0
+offset_top = 1
+offset_right = 124
+offset_bottom = 45
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 18
+text = "S"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Key1" type="Control" parent="Game/Highway"]
+offset_left = 134
+offset_top = 600
+offset_right = 258
+offset_bottom = 646
+mouse_filter = 2
+
+
+[node name="Base" type="ColorRect" parent="Game/Highway/Key1"]
+offset_left = 0
+offset_top = 0
+offset_right = 124
+offset_bottom = 46
+mouse_filter = 2
+color = Color(0.1490, 0.1882, 0.1843, 1.0000)
+
+
+[node name="Stripe" type="ColorRect" parent="Game/Highway/Key1"]
+offset_left = 0
+offset_top = 0
+offset_right = 124
+offset_bottom = 3
+mouse_filter = 2
+color = Color(0.9412, 0.9176, 0.8235, 1.0000)
+
+
+[node name="Label" type="Label" parent="Game/Highway/Key1"]
+offset_left = 0
+offset_top = 1
+offset_right = 124
+offset_bottom = 45
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 18
+text = "D"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Key2" type="Control" parent="Game/Highway"]
+offset_left = 262
+offset_top = 600
+offset_right = 386
+offset_bottom = 646
+mouse_filter = 2
+
+
+[node name="Base" type="ColorRect" parent="Game/Highway/Key2"]
+offset_left = 0
+offset_top = 0
+offset_right = 124
+offset_bottom = 46
+mouse_filter = 2
+color = Color(0.1490, 0.1882, 0.1843, 1.0000)
+
+
+[node name="Stripe" type="ColorRect" parent="Game/Highway/Key2"]
+offset_left = 0
+offset_top = 0
+offset_right = 124
+offset_bottom = 3
+mouse_filter = 2
+color = Color(0.9412, 0.9176, 0.8235, 1.0000)
+
+
+[node name="Label" type="Label" parent="Game/Highway/Key2"]
+offset_left = 0
+offset_top = 1
+offset_right = 124
+offset_bottom = 45
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 18
+text = "L"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Key3" type="Control" parent="Game/Highway"]
+offset_left = 390
+offset_top = 600
+offset_right = 514
+offset_bottom = 646
+mouse_filter = 2
+
+
+[node name="Base" type="ColorRect" parent="Game/Highway/Key3"]
+offset_left = 0
+offset_top = 0
+offset_right = 124
+offset_bottom = 46
+mouse_filter = 2
+color = Color(0.1490, 0.1882, 0.1843, 1.0000)
+
+
+[node name="Stripe" type="ColorRect" parent="Game/Highway/Key3"]
+offset_left = 0
+offset_top = 0
+offset_right = 124
+offset_bottom = 3
+mouse_filter = 2
+color = Color(0.9412, 0.9176, 0.8235, 1.0000)
+
+
+[node name="Label" type="Label" parent="Game/Highway/Key3"]
+offset_left = 0
+offset_top = 1
+offset_right = 124
+offset_bottom = 45
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 18
+text = ";"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Key4" type="Control" parent="Game/Highway"]
+offset_left = 6
+offset_top = 656
+offset_right = 258
+offset_bottom = 702
+mouse_filter = 2
+
+
+[node name="Base" type="ColorRect" parent="Game/Highway/Key4"]
+offset_left = 0
+offset_top = 0
+offset_right = 252
+offset_bottom = 46
+mouse_filter = 2
+color = Color(0.2039, 0.2784, 0.2039, 1.0000)
+
+
+[node name="Stripe" type="ColorRect" parent="Game/Highway/Key4"]
+offset_left = 0
+offset_top = 0
+offset_right = 252
+offset_bottom = 3
+mouse_filter = 2
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+
+
+[node name="Label" type="Label" parent="Game/Highway/Key4"]
+offset_left = 0
+offset_top = 1
+offset_right = 252
+offset_bottom = 45
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 18
+text = "FX   SPACE"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Key5" type="Control" parent="Game/Highway"]
+offset_left = 262
+offset_top = 656
+offset_right = 514
+offset_bottom = 702
+mouse_filter = 2
+
+
+[node name="Base" type="ColorRect" parent="Game/Highway/Key5"]
+offset_left = 0
+offset_top = 0
+offset_right = 252
+offset_bottom = 46
+mouse_filter = 2
+color = Color(0.2039, 0.2784, 0.2039, 1.0000)
+
+
+[node name="Stripe" type="ColorRect" parent="Game/Highway/Key5"]
+offset_left = 0
+offset_top = 0
+offset_right = 252
+offset_bottom = 3
+mouse_filter = 2
+color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+
+
+[node name="Label" type="Label" parent="Game/Highway/Key5"]
+offset_left = 0
+offset_top = 1
+offset_right = 252
+offset_bottom = 45
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 18
+text = "FX   ALT  /  K"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+
+[node name="Feedback" type="Control" parent="Game/Highway"]
+offset_left = 4
+offset_top = 183
+offset_right = 516
+offset_bottom = 323
+mouse_filter = 2
+pivot_offset = Vector2(256, 70)
+modulate = Color(1,1,1,0)
+
+[node name="Combo" type="Label" parent="Game/Highway/Feedback"]
+offset_left = 0
+offset_top = 0
+offset_right = 512
+offset_bottom = 84
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 66
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+theme_override_colors/font_outline_color = Color(0.04,0.08,0.09,0.85)
+theme_override_constants/outline_size = 8
+
+[node name="Judge" type="Label" parent="Game/Highway/Feedback"]
+offset_left = 0
+offset_top = 78
+offset_right = 512
+offset_bottom = 136
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 34
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+theme_override_colors/font_outline_color = Color(0.04,0.08,0.09,0.85)
+theme_override_constants/outline_size = 6
+
+[node name="PauseMenu" parent="." instance=ExtResource("pause_menu")]
+visible = false
+
+[connection signal="resume_requested" from="PauseMenu" to="." method="resume_game"]
+[connection signal="restart_requested" from="PauseMenu" to="." method="start"]
+[connection signal="select_requested" from="PauseMenu" to="." method="menu"]
+
+
+
+
+
+
+
