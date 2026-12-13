@@ -125,14 +125,14 @@ text = "Back"
 [node name="Heading" type="Label" parent="."]
 offset_left = 136
 offset_top = 10
-offset_right = 362
+offset_right = 314
 offset_bottom = 58
 mouse_filter = 2
 text = "CHART EDITOR"
 vertical_alignment = 1
 horizontal_alignment = 0
 clip_text = true
-theme_override_font_sizes/font_size = 25
+theme_override_font_sizes/font_size = 22
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 theme_override_fonts/font = SubResource("bold")
 
@@ -329,7 +329,7 @@ color = Color(0.098, 0.1608, 0.1647, 1)
 [node name="Difficulty" type="Label" parent="."]
 offset_left = 1008
 offset_top = 100
-offset_right = 1228
+offset_right = 1126
 offset_bottom = 126
 mouse_filter = 2
 text = "DIFFICULTY"
@@ -695,7 +695,7 @@ offset_bottom = 703
 focus_mode = 0
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 14
-tooltip_text = "Cycle preview speed and pitch"
+tooltip_text = "Cycle preview speed"
 text = "1.00×"
 
 [node name="MarkA" type="Button" parent="."]
@@ -769,7 +769,7 @@ mouse_filter = 2
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 horizontal_alignment = 1
-text = "A"
+text = ""
 
 [node name="Tick" type="ColorRect" parent="Seek/FlagA"]
 offset_left = 7
@@ -789,7 +789,7 @@ mouse_filter = 2
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 horizontal_alignment = 1
-text = "B"
+text = ""
 
 [node name="Tick" type="ColorRect" parent="Seek/FlagB"]
 offset_left = 7
@@ -798,6 +798,85 @@ offset_right = 9
 offset_bottom = 40
 mouse_filter = 2
 color = Color(0.8157, 0.9804, 0.4471, 0.85)
+
+[node name="DraftTimer" type="Timer" parent="."]
+wait_time = 0.4
+one_shot = true
+
+[node name="Recover" type="ConfirmationDialog" parent="."]
+title = "Recover chart"
+ok_button_text = "Restore"
+cancel_button_text = "Keep backup"
+
+[node name="Test" type="Button" parent="."]
+offset_left = 856
+offset_top = 14
+offset_right = 976
+offset_bottom = 54
+theme_override_font_sizes/font_size = 15
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Test play"
+theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
+tooltip_text = "Test the loop or play from here (F5)"
+
+[node name="Click" type="Button" parent="."]
+offset_left = 320
+offset_top = 17
+offset_right = 367
+offset_bottom = 51
+theme_override_font_sizes/font_size = 13
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Beat"
+toggle_mode = true
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+tooltip_text = "Metronome"
+
+[node name="Hits" type="Button" parent="."]
+offset_left = 373
+offset_top = 17
+offset_right = 425
+offset_bottom = 51
+theme_override_font_sizes/font_size = 13
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Hits"
+toggle_mode = true
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+tooltip_text = "Note sounds"
+
+[node name="BeatAudio" type="AudioStreamPlayer" parent="."]
+volume_db = -14.0
+
+[node name="HitAudio" type="AudioStreamPlayer" parent="."]
+volume_db = -12.0
+
+[node name="LvLabel" type="Label" parent="."]
+offset_left = 1131
+offset_top = 96
+offset_right = 1167
+offset_bottom = 126
+theme_override_font_sizes/font_size = 13
+mouse_filter = 2
+vertical_alignment = 1
+text = "LV"
+theme_override_colors/font_color = Color(0.68,0.77,0.74,1)
+
+[node name="Lv" type="LineEdit" parent="."]
+offset_left = 1164
+offset_top = 96
+offset_right = 1228
+offset_bottom = 126
+theme_override_font_sizes/font_size = 14
+max_length = 2
+alignment = 1
+placeholder_text = "—"
+tooltip_text = "Chart level (1–99, optional)"
 
 [node name="Shortcuts" type="Control" parent="."]
 visible = false
@@ -961,3 +1040,177 @@ theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 theme_override_colors/font_hover_color = Color(0.0784, 0.1255, 0.1216, 1)
 theme_override_colors/font_pressed_color = Color(0.0784, 0.1255, 0.1216, 1)
 theme_override_colors/font_hover_pressed_color = Color(0.0784, 0.1255, 0.1216, 1)
+
+[node name="More" type="Button" parent="Shortcuts/Sheet"]
+offset_left = 153
+offset_top = 10
+offset_right = 241
+offset_bottom = 38
+theme_override_font_sizes/font_size = 14
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "More  ›"
+theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
+
+[node name="Extra" type="ColorRect" parent="Shortcuts/Sheet"]
+offset_left = 0
+offset_top = 0
+offset_right = 260
+offset_bottom = 478
+visible = false
+color = Color(0.098,0.1608,0.1647,1)
+
+[node name="Back" type="Button" parent="Shortcuts/Sheet/Extra"]
+offset_left = 153
+offset_top = 10
+offset_right = 241
+offset_bottom = 38
+theme_override_font_sizes/font_size = 14
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "‹  Back"
+theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
+
+[node name="Section0" type="Label" parent="Shortcuts/Sheet/Extra"]
+offset_left = 20
+offset_top = 14
+offset_right = 150
+offset_bottom = 42
+theme_override_font_sizes/font_size = 13
+mouse_filter = 2
+vertical_alignment = 1
+text = "SELECTION"
+theme_override_colors/font_color = Color(0.68,0.77,0.74,1)
+
+[node name="Keys0" type="Label" parent="Shortcuts/Sheet/Extra"]
+offset_left = 20
+offset_top = 46
+offset_right = 118
+offset_bottom = 171
+theme_override_font_sizes/font_size = 14
+mouse_filter = 2
+vertical_alignment = 0
+text = "Shift + drag
+Ctrl + drag
+Ctrl + A
+Delete
+Esc"
+theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
+theme_override_constants/line_spacing = 4
+
+[node name="Actions0" type="Label" parent="Shortcuts/Sheet/Extra"]
+offset_left = 120
+offset_top = 46
+offset_right = 256
+offset_bottom = 171
+theme_override_font_sizes/font_size = 14
+mouse_filter = 2
+vertical_alignment = 0
+text = "Select area
+Move notes
+Select all
+Delete selection
+Clear selection"
+theme_override_constants/line_spacing = 4
+
+[node name="Section1" type="Label" parent="Shortcuts/Sheet/Extra"]
+offset_left = 20
+offset_top = 172
+offset_right = 150
+offset_bottom = 200
+theme_override_font_sizes/font_size = 13
+mouse_filter = 2
+vertical_alignment = 1
+text = "PATTERNS"
+theme_override_colors/font_color = Color(0.68,0.77,0.74,1)
+
+[node name="Keys1" type="Label" parent="Shortcuts/Sheet/Extra"]
+offset_left = 20
+offset_top = 204
+offset_right = 118
+offset_bottom = 329
+theme_override_font_sizes/font_size = 14
+mouse_filter = 2
+vertical_alignment = 0
+text = "Ctrl + C
+Ctrl + X
+Ctrl + V
+Ctrl + M"
+theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
+theme_override_constants/line_spacing = 4
+
+[node name="Actions1" type="Label" parent="Shortcuts/Sheet/Extra"]
+offset_left = 120
+offset_top = 204
+offset_right = 256
+offset_bottom = 329
+theme_override_font_sizes/font_size = 14
+mouse_filter = 2
+vertical_alignment = 0
+text = "Copy
+Cut
+Paste at line
+Mirror lanes"
+theme_override_constants/line_spacing = 4
+
+[node name="Section2" type="Label" parent="Shortcuts/Sheet/Extra"]
+offset_left = 20
+offset_top = 302
+offset_right = 150
+offset_bottom = 330
+theme_override_font_sizes/font_size = 13
+mouse_filter = 2
+vertical_alignment = 1
+text = "PREVIEW"
+theme_override_colors/font_color = Color(0.68,0.77,0.74,1)
+
+[node name="Keys2" type="Label" parent="Shortcuts/Sheet/Extra"]
+offset_left = 20
+offset_top = 334
+offset_right = 118
+offset_bottom = 459
+theme_override_font_sizes/font_size = 14
+mouse_filter = 2
+vertical_alignment = 0
+text = "F5
+Esc
+Ctrl + wheel
+Beat
+Hits"
+theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
+theme_override_constants/line_spacing = 4
+
+[node name="Actions2" type="Label" parent="Shortcuts/Sheet/Extra"]
+offset_left = 120
+offset_top = 334
+offset_right = 256
+offset_bottom = 459
+theme_override_font_sizes/font_size = 14
+mouse_filter = 2
+vertical_alignment = 0
+text = "Test from line / A
+End test
+Zoom
+Metronome
+Note sounds"
+theme_override_constants/line_spacing = 4
+
+[node name="Stamp" type="Label" parent="Seek/FlagA"]
+offset_left = -25
+offset_right = 41
+offset_top = 0
+offset_bottom = 17
+horizontal_alignment = 1
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
+
+[node name="Stamp" type="Label" parent="Seek/FlagB"]
+offset_left = -25
+offset_right = 41
+offset_top = 47
+offset_bottom = 64
+horizontal_alignment = 1
+mouse_filter = 2
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.816,0.98,0.447,1)

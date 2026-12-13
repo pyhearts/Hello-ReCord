@@ -107,6 +107,22 @@ static func pattern(chart: Dictionary, level: int) -> String:
 static func count(chart: Dictionary, level: int) -> int:
 	return pattern(chart, level).replace("-", "").replace("[", "").replace("]", "").length()
 
+# Only playable timing and lanes determine the revision. Formatting, artwork,
+# empty trailing bars and the choice of storage grid do not change a score.
+static func revision(chart: Dictionary, level: int) -> String:
+	var events := []
+	var notes := decode(chart, level)
+	var tails := holds(chart, level)
+	for tick in notes:
+		for lane in notes[tick]:
+			events.append([tick, lane, tails.get(Vector2i(tick,lane), tick)])
+	return JSON.stringify([float(chart.bpm), float(chart.get("offset_ms",0)), events]).sha256_text()
+
+static func rating(chart: Dictionary,level: int) -> int:
+	var levels = chart.get("chart_levels",[])
+	if not levels is Array or levels.size() != 4 or typeof(levels[level]) not in [TYPE_INT,TYPE_FLOAT]: return 0
+	return clampi(int(levels[level]),0,99)
+
 static func divisions(chart: Dictionary, level: int) -> int:
 	return int(chart.get("divisions", DEFAULT_DIVISIONS)[level])
 

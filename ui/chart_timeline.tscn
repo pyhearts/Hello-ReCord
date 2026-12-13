@@ -255,8 +255,8 @@ mouse_filter = 2
 [node name="Waveform" type="ColorRect" parent="Window"]
 visible = false
 material = SubResource("envelope")
-offset_left = 246
-offset_right = 434
+offset_left = 150
+offset_right = 530
 offset_bottom = 504
 mouse_filter = 2
 
@@ -305,3 +305,8 @@ color = Color(0.8157, 0.9804, 0.4471, 1)
 position = Vector2(548, 1)
 polygon = PackedVector2Array(0, -6, -8, 0, 0, 6)
 color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Region" type="ColorRect" parent="Window"]
+visible = false
+color = Color(0.36, 0.81, 1, 0.22)
+mouse_filter = 2

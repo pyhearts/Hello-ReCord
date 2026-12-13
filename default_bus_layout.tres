@@ -5,6 +5,9 @@ buffer_length = 0.15
 tap_back_pos = 0.01
 fft_size = 2
 
+[sub_resource type="AudioEffectPitchShift" id="Pitch"]
+fft_size = 1
+
 [resource]
 bus/1/name = &"Preview"
 bus/1/solo = false
@@ -14,3 +17,12 @@ bus/1/volume_db = 0.0
 bus/1/send = &"Master"
 bus/1/effect/0/effect = SubResource("Spectrum")
 bus/1/effect/0/enabled = true
+
+bus/2/name = &"Editor"
+bus/2/solo = false
+bus/2/mute = false
+bus/2/bypass_fx = false
+bus/2/volume_db = 0.0
+bus/2/send = &"Master"
+bus/2/effect/0/effect = SubResource("Pitch")
+bus/2/effect/0/enabled = false

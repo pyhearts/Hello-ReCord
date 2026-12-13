@@ -115,9 +115,26 @@ func _run():
 	mouse(timeline, 72, 0, true, MOUSE_BUTTON_RIGHT)
 	check(editor.patterns[3][0] == [1,4], "Remove only one hold by body")
 	editor.undo()
+	timeline.select_region(0,0,0,5)
+	editor._copy()
+	editor.seek(2.25)
+	editor._paste()
+	check(editor.patterns[3][192] == [0,1,4] and timeline.tail_at(192,0) == 336, "Paste holds and chord")
+	editor._move_selection(0,0,true)
+	check(editor.patterns[3][192] == [2,3,5] and timeline.tail_at(192,3) == 336,"Mirror FX and normal notes")
+	editor.undo()
+	editor.undo()
+	check(not editor.patterns[3].has(192),"Undo grouped paste")
+	editor.seek(0.25)
 	editor.set_level(0)
 	key(editor, KEY_J)
 	check(editor.patterns[0].is_empty(), "FX restricted to SC")
+	editor.set_grid(4)
+	editor.edit_cell(0,0,0)
+	mouse(timeline,20,0,true,MOUSE_BUTTON_RIGHT)
+	check(editor.patterns[0].has(0),"Right click in empty space is safe")
+	mouse(timeline,0,0,true,MOUSE_BUTTON_RIGHT)
+	check(editor.patterns[0].is_empty(),"Right click on note removes it")
 	editor.edit_cell(8, 1, 11)
 	editor.set_level(3)
 	editor.edit_cell(192, 2, 768)
@@ -136,16 +153,38 @@ func _run():
 	overlap.charts[3] = "0-0"
 	overlap.holds[3] = [[0,0,48]]
 	check(not Store.valid(overlap), "Reject occupied endpoints")
+	var old_revision := Store.revision(saved,3)
+	saved.title = "New cover and title"
+	check(Store.revision(saved,3) == old_revision,"Metadata independent record")
+	saved.offset_ms += 1
+	check(Store.revision(saved,3) != old_revision,"Timing changes record")
 	editor._load_song(0)
 	check(editor.endings[3].size() == 3, "Reload saved holds")
 	editor.edit_cell(0, 0, 120)
 	editor.save()
 	check(Store.holds(entry.chart, 3)[Vector2i(0,0)] == 120, "Save tail-only edit")
+	check(Store.revision(entry.chart,3) != old_revision,"Hold changes record")
+	editor.get_node("Bpm").text = "121"
+	editor.get_node("Bpm").text_changed.emit("121")
+	editor.undo()
+	check(float(editor.get_node("Bpm").text) == 120,"Undo BPM")
 	editor.edit_cell(0, 0, timeline.limit - 1)
 	editor.get_node("Bpm").text = "60"
 	editor.save(true)
 	check(editor.save_status == "Save !", "Reject tail past audio")
+	editor.request_quit()
+	check(not auto_accept_quit and editor.get_node("Discard").visible,"Block quit after failed save")
+	check(FileAccess.file_exists(editor.draft_path),"Recovery copy created")
+	editor.get_node("Discard").hide()
 	editor._close()
+	editor.open([entry],0,3)
+	check(editor.get_node("Recover").visible,"Offer recovery on next open")
+	editor.get_node("Recover").hide()
+	editor._recover()
+	check(editor.dirty and editor.get_node("Bpm").text == "60" and editor.endings[3][Vector2i(0,0)] > 1000,"Recover invalid BPM and holds")
+	editor._clear_draft()
+	editor._close()
+	check(auto_accept_quit,"Restore normal window closure")
 	editor.queue_free()
 	DirAccess.remove_absolute(dir + "/chart.json")
 	DirAccess.remove_absolute(dir)
@@ -160,6 +199,7 @@ func test_play(chart: Dictionary):
 	root.add_child(game)
 	game.set_process(false)
 	game._stop_analysis()
+	game.offset_ms = 0
 	game.data = chart
 	game.level = 3
 	game.start()
@@ -192,5 +232,39 @@ func test_play(chart: Dictionary):
 	check(game.counts[0] == 3 and game.score() == 750000, "Automatic completion and score")
 	check(game.timing.history.size() == 4, "One timing record per note")
 	game.music.stop()
+	game.data = {"title":"Burst", "bpm":230, "offset_ms":260, "divisions":[8,8,8,16], "charts":["","","","0-0-0"]}
+	game.speed = 5.0
+	game.start()
+	game.lead_in = 1.0
+	for note in game.notes:
+		game.spawn(note)
+		game.cursor += 1
+	game.clock = game.notes[1].time
+	game.set_lane(0,true)
+	check(game.counts == [1,0,0,0,1] and game.active.size() == 1, "Nearest jack wins, earlier note missed once")
+	game.clock = game.notes[2].time + 0.12
+	game.position_note(game.notes[2])
+	check(game.notes[2].bar.position.y < game.note_area.size.y,"Late note visible at 5x")
+	game.data = {"title":"Pause", "bpm":120,"charts":["","","","0"],"holds":[[],[],[],[[0,0,96]]]}
+	game.start()
+	game.lead_in = 1
+	game.clock = 0
+	game.spawn(game.notes[0])
+	game.cursor = 1
+	game.set_lane(0,true)
+	game.clock = 0.84
+	game.pause_game()
+	game.begin_resume()
+	game._process(1.0)
+	check(game.state == game.COUNTDOWN and game.clock == 0.84,"Countdown freezes gameplay")
+	game._process(2.01)
+	game.lead_in = 0
+	game.music.play()
+	game.clock = 1.01
+	game._process(0.01)
+	check(game.counts == [0,0,0,0,1],"No free hold completion after pause")
+	game.music.stop()
+	check(game.preview.bus == &"Preview" and game.spectrum != null,"Preview analyzer connected")
+	game.prefs_dirty = false
 	game.queue_free()
 	await create_timer(0.15).timeout

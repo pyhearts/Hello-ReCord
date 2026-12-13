@@ -1,5 +1,6 @@
 extends Control
 
+signal playtest(snapshot: Dictionary, difficulty: int, first: float, last: float)
 signal closed(id: String, level: int)
 
 const Store = preload("res://song_store.gd")
@@ -33,6 +34,18 @@ var loading := false
 var undo_stack: Array = []
 var redo_stack: Array = []
 var pending: Callable
+var field_values := {}
+var editing_field := ""
+var draft := ConfigFile.new()
+var draft_path := ""
+var restore_path := ""
+var auto_quit := true
+var last_cue_tick := -1
+var clipboard := {}
+var ratings := ["","","",""]
+var grids := [8,8,8,8]
+var notice := ""
+var notice_time := 0.0
 enum Pick { NONE, NEW_SONG, AUDIO, COVER }
 var picking := Pick.NONE
 var pending_cover := ""
@@ -50,7 +63,23 @@ var original_level := 0
 
 func _ready():
 	$Back.pressed.connect(request_close)
+	$Test.pressed.connect(_test)
+	$BeatAudio.stream = _tone(1050)
+	$HitAudio.stream = _tone(1760)
 	$Help.toggled.connect(_show_shortcuts)
+	$Shortcuts/Sheet/More.pressed.connect($Shortcuts/Sheet/Extra.show)
+	$Shortcuts/Sheet/Extra/Back.pressed.connect($Shortcuts/Sheet/Extra.hide)
+	$Lv.text_changed.connect(func(value):
+		if editing_field == "Lv" and not undo_stack.is_empty() and undo_stack.back().get("rating",-1) == level:
+			undo_stack.back().after = value
+		else:
+			undo_stack.append({"rating":level,"before":ratings[level],"after":value})
+		editing_field = "Lv"
+		redo_stack.clear()
+		ratings[level] = value
+		_changed(value))
+	$Lv.focus_exited.connect(func(): editing_field = "")
+	$Lv.text_submitted.connect(func(_text): get_viewport().gui_release_focus())
 	$Shortcuts.gui_input.connect(func(event):
 		if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 			$Help.button_pressed = false)
@@ -64,6 +93,7 @@ func _ready():
 	$Undo.pressed.connect(undo)
 	$Redo.pressed.connect(redo)
 	timeline.edited.connect(edit_cell)
+	timeline.move_selection.connect(_move_selection)
 	timeline.seek_tick.connect(_seek_tick)
 	player.finished.connect(_on_finished)
 	$Scrub.toggled.connect(func(enabled):
@@ -87,14 +117,31 @@ func _ready():
 	if not music_dir.is_empty() and DirAccess.dir_exists_absolute(music_dir):
 		$OpenFile.current_dir = music_dir
 	$Seek.value_changed.connect(seek)
-	$Discard.confirmed.connect(func(): pending.call())
+	$Discard.confirmed.connect(func():
+		dirty = false
+		_clear_draft()
+		pending.call())
+	$DraftTimer.timeout.connect(_write_draft)
+	$Recover.confirmed.connect(_recover)
+	$Recover.add_button("Discard draft",true,"discard")
+	$Recover.custom_action.connect(func(action):
+		if action == "discard" and not restore_path.is_empty():
+			DirAccess.remove_absolute(restore_path)
+			restore_path = ""
+			$Recover.hide())
+	$Recover.canceled.connect(func():
+		if not restore_path.is_empty(): _archive_draft(restore_path)
+		restore_path = "")
 	for input in [$SongTitle,$Genre,$Bpm,$Offset]:
-		input.text_changed.connect(_changed)
+		input.text_changed.connect(_field_changed.bind(input))
+		input.focus_exited.connect(func(): editing_field = "")
 		input.text_submitted.connect(func(_text): get_viewport().gui_release_focus())
 	for i in 4:
 		get_node("Level"+str(i)).pressed.connect(set_level.bind(i))
 
 func open(songs: Array, index: int, difficulty: int):
+	auto_quit = get_tree().auto_accept_quit
+	get_tree().auto_accept_quit = false
 	catalog = songs
 	level = difficulty
 	original_level = difficulty
@@ -102,14 +149,67 @@ func open(songs: Array, index: int, difficulty: int):
 	show()
 	if catalog.is_empty():
 		_new_song()
+		_offer_recovery(draft_path)
 	else:
 		_load_song(index)
+	if not $Recover.visible and selected >= 0: _offer_recovery("user://new_chart.draft")
+
+func _tone(hz: float) -> AudioStreamWAV:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = 44100
+	var bytes := PackedByteArray()
+	bytes.resize(3528)
+	for i in 1764:
+		var t := i / 44100.0
+		bytes.encode_s16(i * 2,roundi(26000.0 * sin(TAU * t * hz) * exp(-120.0 * t)))
+	stream.data = bytes
+	return stream
+
+func _cues():
+	var tick := floori(_cursor() + 0.000001)
+	if tick < last_cue_tick or tick - last_cue_tick > BAR: last_cue_tick = tick - 1
+	for current in range(maxi(0,last_cue_tick + 1),tick + 1):
+		if $Click.button_pressed and current % (BAR / 4) == 0:
+			$BeatAudio.pitch_scale = 1.5 if current % BAR == 0 else 1.0
+			$BeatAudio.play()
+		if $Hits.button_pressed and patterns[level].has(current):
+			$HitAudio.play()
+	last_cue_tick = tick
+
+func _test():
+	if not player.stream or patterns[level].is_empty(): return fail("Add notes before testing.")
+	if not $Bpm.text.is_valid_float() or $Bpm.text.to_float() < 1 or $Bpm.text.to_float() > 999 or not $Offset.text.is_valid_int() or $Offset.text.to_int() < 0 or _offset() >= _length():
+		return fail("Check BPM and offset before testing.")
+	_settle()
+	timeline.cancel_drag()
+	player.stop()
+	$Autosave.stop()
+	if dirty: _write_draft()
+	var first := loop_a if $Loop.button_pressed else play_time
+	var last := loop_b if $Loop.button_pressed else _length()
+	var snapshot := chart.duplicate(true)
+	snapshot.title = $SongTitle.text
+	snapshot.bpm = $Bpm.text.to_float()
+	snapshot.offset_ms = $Offset.text.to_int()
+	Store.encode(snapshot,level,patterns[level])
+	Store.encode_holds(snapshot,level,endings[level])
+	playtest.emit(snapshot,level,first,last)
+
+func resume_editing():
+	if dirty: $Autosave.start()
+	timeline.display(_cursor())
+
+func request_quit():
+	if picking != Pick.NONE or $Discard.visible or $Recover.visible or $Error.visible: return
+	_guard(get_tree().quit)
 
 func _show_shortcuts(enabled: bool):
 	if enabled:
 		get_viewport().gui_release_focus()
 		timeline.cancel_drag()
 		_settle()
+	$Shortcuts/Sheet/Extra.hide()
 	$Shortcuts.visible = enabled
 
 func _guard(action: Callable):
@@ -118,12 +218,18 @@ func _guard(action: Callable):
 		action.call()
 	else:
 		pending = action
+		_write_draft()
+		var reason: String = $Save.tooltip_text
+		if reason.is_empty(): reason = "This song has not been saved yet."
+		$Discard.dialog_text = reason + "\nDiscard unsaved changes? Cancel to keep editing."
 		$Discard.popup_centered()
 
 func request_close():
 	_guard(_close)
 
 func _close():
+	get_tree().auto_accept_quit = auto_quit
+	$DraftTimer.stop()
 	$Help.button_pressed = false
 	$Autosave.stop()
 	_stop_analysis()
@@ -134,7 +240,7 @@ func _close():
 	player.stop()
 	player.stream = null
 	hide()
-	closed.emit(original_id, original_level)
+	closed.emit(original_id, level if selected >= 0 else original_level)
 
 func _new_song():
 	selected = -1
@@ -147,22 +253,33 @@ func _new_song():
 func _load_song(index):
 	selected = index
 	entry = catalog[index]
+	original_id = entry.id
+	original_level = level
 	chart = entry.chart.duplicate(true)
 	player.stream = Store.load_audio(entry.audio)
 	$Artwork.texture = Store.artwork(entry)
 	_setup()
+	_offer_recovery(draft_path)
 
 func _setup():
 	loading = true
+	$DraftTimer.stop()
+	draft_path = _draft_name()
 	pending_cover = ""
 	$Autosave.stop()
 	player.stop()
 	play_time = 0.0
 	_cancel_scroll()
 	timeline.cancel_drag()
+	timeline.selection.clear()
+	clipboard.clear()
 	endings.clear()
 	patterns.clear()
 	for i in 4:
+		var d := Store.divisions(chart,i)
+		grids[i] = d if d in GRIDS else 64
+		var rating := Store.rating(chart,i)
+		ratings[i] = str(rating) if rating > 0 else ""
 		patterns.append(Store.decode(chart, i))
 		endings.append(Store.holds(chart, i))
 	$SongPicker.clear()
@@ -175,6 +292,8 @@ func _setup():
 	$Offset.text = str(int(chart.get("offset_ms",0)))
 	play_time = minf(_offset(), _length())
 	$Genre.text = chart.get("genre","CUSTOM")
+	_sync_fields()
+	_select_grid()
 	undo_stack.clear()
 	redo_stack.clear()
 	dirty = false
@@ -184,6 +303,106 @@ func _setup():
 	loading = false
 	_sync_audio()
 	_refresh()
+
+func _select_grid():
+	division = grids[level]
+	$Lv.text = ratings[level]
+
+func _sync_fields():
+	editing_field = ""
+	for input in [$SongTitle,$Genre,$Bpm,$Offset]:
+		field_values[str(input.name)] = input.text
+
+func _field_changed(value: String, input: LineEdit):
+	if loading: return
+	var field := str(input.name)
+	if editing_field == field and not undo_stack.is_empty() and undo_stack.back().get("field") == field:
+		undo_stack.back().after = value
+	else:
+		undo_stack.append({"field":field,"before":field_values[field],"after":value})
+		if undo_stack.size() > 160: undo_stack.pop_front()
+	editing_field = field
+	field_values[field] = value
+	redo_stack.clear()
+	_changed(value)
+
+func _draft_name() -> String:
+	if selected < 0: return "user://new_chart.draft"
+	return "user://chart_" + str(entry.id).sha256_text() + ".draft"
+
+func _clear_draft():
+	$DraftTimer.stop()
+	if FileAccess.file_exists(draft_path): DirAccess.remove_absolute(draft_path)
+
+func _write_draft():
+	if not dirty or not player.stream: return
+	var file := ConfigFile.new()
+	var snapshot := chart.duplicate(true)
+	for i in 4:
+		Store.encode(snapshot,i,patterns[i])
+		Store.encode_holds(snapshot,i,endings[i])
+	file.set_value("edit","chart",snapshot)
+	file.set_value("edit","ratings",ratings)
+	file.set_value("edit","grids",grids)
+	file.set_value("edit","fields",[$SongTitle.text,$Genre.text,$Bpm.text,$Offset.text])
+	file.set_value("edit","audio",entry.audio)
+	file.set_value("edit","cover",entry.cover if selected < 0 else pending_cover)
+	file.set_value("edit","hash",entry.get("hash",""))
+	file.set_value("edit","level",level)
+	file.set_value("edit","time",play_time)
+	if file.save(draft_path + ".tmp") == OK and DirAccess.rename_absolute(draft_path + ".tmp",draft_path) == OK: return
+	$Save.tooltip_text += " Could not write a recovery copy."
+
+func _archive_draft(path: String):
+	var backup := path + "." + str(int(Time.get_unix_time_from_system())) + ".bak"
+	if DirAccess.rename_absolute(path,backup) != OK:
+		push_warning("Could not archive draft at " + path)
+
+func _offer_recovery(path: String):
+	if not FileAccess.file_exists(path): return
+	draft = ConfigFile.new()
+	if draft.load(path) != OK or not draft.has_section_key("edit","chart"): return
+	var is_new := path == "user://new_chart.draft"
+	if not is_new and draft.get_value("edit","hash") != entry.hash:
+		# A newer chart must not be overwritten with a stale recovery file.
+		_archive_draft(path)
+		$Save.tooltip_text = "A recovery copy exists for an older chart revision."
+		return
+	restore_path = path
+	$Recover.dialog_text = "Restore unsaved changes to " + str(draft.get_value("edit","fields")[0]) + "?"
+	$Recover.popup_centered()
+
+func _recover():
+	if restore_path == "user://new_chart.draft":
+		var path: String = draft.get_value("edit","audio")
+		var stream := Store.load_audio(path)
+		if not stream: return fail("The original audio is unavailable. The recovery copy was kept.")
+		_new_song()
+		entry.audio = path
+		entry.cover = draft.get_value("edit","cover")
+		player.stream = stream
+		_sync_audio()
+		$Artwork.texture = Store.artwork(entry)
+	else:
+		pending_cover = draft.get_value("edit","cover")
+		if not pending_cover.is_empty(): $Artwork.texture = Store.image(pending_cover)
+	var snapshot: Dictionary = draft.get_value("edit","chart")
+	for i in 4:
+		patterns[i] = Store.decode(snapshot,i)
+		endings[i] = Store.holds(snapshot,i)
+	var fields: Array = draft.get_value("edit","fields")
+	$SongTitle.text = fields[0]
+	$Genre.text = fields[1]
+	$Bpm.text = fields[2]
+	$Offset.text = fields[3]
+	_sync_fields()
+	level = draft.get_value("edit","level")
+	ratings = draft.get_value("edit","ratings",ratings)
+	grids = draft.get_value("edit","grids",grids)
+	_select_grid()
+	play_time = draft.get_value("edit","time")
+	restore_path = ""
+	_changed("")
 
 func _cover_controls():
 	$Audio.visible = selected < 0
@@ -198,6 +417,7 @@ func _sync_audio(auto_align := false):
 	$Seek.set_value_no_signal(0.0)
 	$Duration.text = _clock(_length())
 	$Play.disabled = not player.stream
+	$Test.disabled = not player.stream
 	$Seek.editable = player.stream != null
 	_stop_analysis()
 	timeline.set_waveform({})
@@ -225,6 +445,9 @@ func _stop_analysis():
 		analysis = null
 
 func _exit_tree():
+	if visible and is_node_ready():
+		if dirty: _write_draft()
+		get_tree().auto_accept_quit = auto_quit
 	_stop_analysis()
 
 func _finish_analysis():
@@ -253,6 +476,7 @@ func _apply_onset():
 		undo_stack.append({"offset":true, "before":before, "after":str(detected_ms)})
 		redo_stack.clear()
 		$Offset.text = str(detected_ms)
+		_sync_fields()
 		_changed("")
 	if not player.playing: seek(_offset())
 
@@ -298,16 +522,19 @@ func import_file(path: String):
 		else:
 			pending_cover = path
 		$Artwork.texture = texture
+	_sync_fields()
 	_changed("")
 
 func _changed(_value):
 	if loading: return
+	last_cue_tick = floori(_cursor())
 	_cancel_scroll()
 	dirty = true
 	saved = false
 	save_status = "Save *"
 	$Save.tooltip_text = ""
 	$Autosave.start()
+	$DraftTimer.start()
 	_refresh()
 
 func _length() -> float:
@@ -324,27 +551,32 @@ func _cursor() -> float:
 
 func set_level(index: int):
 	timeline.cancel_drag()
+	timeline.selection.clear()
 	_cancel_scroll()
 	level = index
+	original_level = level
+	_select_grid()
 	_refresh()
 
 func set_grid(d: int):
 	timeline.cancel_drag()
 	_cancel_scroll()
 	division = d
+	grids[level] = d
 	_refresh()
 
 func edit_cell(tick: int, lane: int, tail: int):
 	if lane < 0 or lane >= (6 if level == 3 else 4) or tick < 0: return
 	var before: int = timeline.tail_at(tick, lane) if lane in patterns[level].get(tick, []) else -1
 	if before == tail or (tail != -1 and not timeline.can_place(tick, lane, tail)): return
+	timeline.selection.clear()
 	undo_stack.append({"level":level, "tick":tick, "lane":lane, "before":before, "after":tail,
 		"time":play_time, "division":division})
 	if undo_stack.size() > 160: undo_stack.pop_front()
 	redo_stack.clear()
 	_set_note(tick, lane, tail)
 
-func _set_note(tick: int, lane: int, tail: int):
+func _set_note(tick: int, lane: int, tail: int, refresh := true):
 	var group: Array = patterns[level].get(tick, [])
 	if tail < 0:
 		group.erase(lane)
@@ -356,6 +588,66 @@ func _set_note(tick: int, lane: int, tail: int):
 	var key := Vector2i(tick, lane)
 	if tail > tick: endings[level][key] = tail
 	else: endings[level].erase(key)
+	if refresh: _changed("")
+
+func _notice(text: String):
+	notice = text
+	notice_time = 1.6
+
+func _copy():
+	if timeline.selection.is_empty(): return _notice("Select notes first")
+	clipboard = timeline.selection.duplicate()
+	_notice("%d copied" % clipboard.size())
+
+func _paste():
+	if clipboard.is_empty(): return _notice("Clipboard empty")
+	_settle()
+	var start := 2147483647
+	for key in clipboard: start = mini(start,key.x)
+	var delta := roundi(_cursor() / timeline.stride) * int(timeline.stride) - start
+	var added := {}
+	for key in clipboard:
+		added[Vector2i(key.x + delta,key.y)] = clipboard[key] + delta
+	_batch({},added)
+
+func _move_selection(ticks: int, columns: int, mirror := false):
+	if timeline.selection.is_empty(): return _notice("Select notes first")
+	var added := {}
+	for key in timeline.selection:
+		var col: int = timeline.ORDER.find(key.y)
+		col = 5-col if mirror else col+columns
+		if col < 0 or col >= 6: return _notice("Outside lanes")
+		added[Vector2i(key.x+ticks,timeline.ORDER[col])] = timeline.selection[key]+ticks
+	_batch(timeline.selection,added)
+
+# Validate the entire operation before touching any notes, including hold bodies.
+func _batch(removed: Dictionary, added: Dictionary):
+	if removed == added: return
+	var intervals := [[],[],[],[],[],[]]
+	for tick in patterns[level]:
+		for lane in patterns[level][tick]:
+			if not removed.has(Vector2i(tick,lane)):
+				intervals[lane].append(Vector2i(tick,timeline.tail_at(tick,lane)))
+	for key in added:
+		if key.y >= 4 and level != 3: return _notice("FX requires SC")
+		if key.x < 0 or added[key] >= timeline.limit: return _notice("Outside audio")
+		intervals[key.y].append(Vector2i(key.x,added[key]))
+	for group in intervals:
+		group.sort()
+		for i in range(1,group.size()):
+			if group[i-1].y >= group[i].x: return _notice("Notes overlap")
+	var op := {"batch":true,"before":removed.duplicate(),"after":added.duplicate(),
+			"level":level,"time":play_time,"division":division}
+	undo_stack.append(op)
+	if undo_stack.size() > 160: undo_stack.pop_front()
+	redo_stack.clear()
+	_apply_batch(op,op.after)
+
+func _apply_batch(op: Dictionary,value: Dictionary):
+	for key in op.before: _set_note(key.x,key.y,-1,false)
+	for key in op.after: _set_note(key.x,key.y,-1,false)
+	for key in value: _set_note(key.x,key.y,value[key],false)
+	timeline.selection = value.duplicate()
 	_changed("")
 
 func _key_note(lane: int):
@@ -380,15 +672,27 @@ func _restore(op, value):
 	timeline.cancel_drag()
 	player.stop()
 	_cancel_scroll()
-	if op.has("offset"):
-		$Offset.text = value
-		play_time = minf(_length(), _offset())
+	if op.has("rating"):
+		editing_field = ""
+		ratings[op.rating] = value
+		set_level(op.rating)
+		_changed("")
+		return
+	if op.has("field") or op.has("offset"):
+		get_node(op.get("field","Offset")).text = value
+		_sync_fields()
+		if op.has("offset"): play_time = minf(_length(), _offset())
 		_changed("")
 		return
 	level = op.level
 	division = op.division
+	grids[level] = division
+	$Lv.text = ratings[level]
 	play_time = op.time
-	_set_note(op.tick, op.lane, value)
+	if op.has("batch"): _apply_batch(op,value)
+	else:
+		timeline.selection.clear()
+		_set_note(op.tick, op.lane, value)
 
 func _refresh():
 	$Undo.disabled = undo_stack.is_empty()
@@ -425,6 +729,14 @@ func _change_rate():
 	_stop_audition()
 	rate_index = (rate_index + 1) % RATES.size()
 	player.pitch_scale = RATES[rate_index]
+	var bus := AudioServer.get_bus_index("Editor")
+	if bus >= 0 and AudioServer.get_bus_effect_count(bus):
+		var shift := AudioServer.get_bus_effect(bus,0) as AudioEffectPitchShift
+		if shift:
+			player.bus = &"Editor"
+			audition.bus = &"Editor"
+			shift.pitch_scale = 1.0 / player.pitch_scale
+			AudioServer.set_bus_effect_enabled(bus,0,rate_index != 0)
 	$Rate.text = "%.2f×" % player.pitch_scale
 
 func _clear_loop():
@@ -445,6 +757,8 @@ func _update_marks():
 		if flag.visible:
 			button.tooltip_text += "    " + _clock(point)
 			flag.position.x = ($Seek.size.x - 16.0) * point / _length()
+			flag.get_node("Stamp").text = button.text + "  " + _clock(point)
+			flag.get_node("Stamp").position.x = clampf(-25,-flag.position.x,$Seek.size.x - flag.position.x - 66)
 	$Loop.disabled = loop_a < 0 or loop_b < 0
 
 func _mark(start: bool):
@@ -485,12 +799,14 @@ func toggle_play():
 			play_time = loop_a
 		elif play_time >= _length()-0.001:
 			play_time = 0
+		last_cue_tick = ceili(_cursor() - 0.000001) - 1
 		player.play(play_time)
 	timeline.display(_cursor())
 
 func seek(seconds: float):
 	_cancel_scroll()
 	play_time = clampf(seconds, 0, _length())
+	last_cue_tick = ceili(_cursor() - 0.000001) - 1
 	if player.playing:
 		if play_time >= _length(): player.stop()
 		else: player.play(play_time)
@@ -538,7 +854,7 @@ func _process(delta):
 	if direction:
 		repeat_delay -= delta
 		if repeat_delay <= 0:
-			repeat_delay = 0.10
+			repeat_delay = clampf(timeline.stride * _seconds() / player.pitch_scale,0.045,0.25)
 			_scroll(direction)
 	if player.playing:
 		var position_now := player.get_playback_position() + (AudioServer.get_time_since_last_mix() - latency) * player.pitch_scale
@@ -546,6 +862,7 @@ func _process(delta):
 		if $Loop.button_pressed and play_time >= loop_b:
 			play_time = loop_a
 			player.play(play_time)
+		_cues()
 		timeline.display(_cursor())
 	elif scrolling:
 		var cursor := lerpf(_cursor(), destination, 1.0 - exp(-48.0 * delta))
@@ -556,6 +873,9 @@ func _process(delta):
 		timeline.display(cursor)
 	var tick := floori(_cursor() + 0.00001)
 	$Position.text = "INTRO" if tick < 0 else "BAR  %03d      BEAT  %d" % [tick / BAR + 1, (tick % BAR) / (BAR / 4) + 1]
+	notice_time -= delta
+	if notice_time > 0: $Position.text = notice
+	elif not timeline.selection.is_empty(): $Position.text = "%d SELECTED" % timeline.selection.size()
 	$Play.text = "Pause" if player.playing else "Play"
 	$Time.text = _clock(play_time)
 	$Seek.set_value_no_signal(play_time)
@@ -564,8 +884,8 @@ func _notification(what):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
 		timeline.cancel_drag()
 		_cancel_scroll()
-	elif what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
-		_autosave()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready() and visible:
+		request_quit()
 
 func fail(message: String):
 	$Error.dialog_text = message
@@ -596,6 +916,15 @@ func save(automatic := false):
 	output.genre = $Genre.text.strip_edges()
 	output.bpm = $Bpm.text.to_float()
 	output.offset_ms = $Offset.text.to_int()
+	var numbers := []
+	for i in 4:
+		var text: String = ratings[i]
+		if not text.is_empty() and (not text.is_valid_int() or int(text) < 1 or int(text) > 99):
+			if not automatic: set_level(i)
+			return _save_error("Level must be blank or between 1 and 99.",automatic)
+		numbers.append(text.to_int())
+	if numbers.max() > 0: output.chart_levels = numbers
+	else: output.erase("chart_levels")
 	var limit := ceili((_length() - _offset()) / _seconds() - 0.000001)
 	for i in 4:
 		for tick in patterns[i]:
@@ -631,9 +960,12 @@ func save(automatic := false):
 		pending_cover = ""
 	entry.hash = result.hash
 	entry.chart = output
+	entry.erase("revisions")
 	chart = output
 	original_id = result.id
 	original_level = level
+	_clear_draft()
+	draft_path = _draft_name()
 	$SongPicker.set_item_text(selected, chart.title)
 	dirty = false
 	saved = true
@@ -653,24 +985,38 @@ func _input(event):
 		if event.keycode == KEY_UP: up_held = false
 		if event.keycode == KEY_DOWN: down_held = false
 		return
-	if picking != Pick.NONE or $OpenFile.visible or $Discard.visible or $Error.visible or $SongPicker.get_popup().visible: return
+	if picking != Pick.NONE or $Recover.visible or $OpenFile.visible or $Discard.visible or $Error.visible or $SongPicker.get_popup().visible: return
 	var focus = get_viewport().gui_get_focus_owner()
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT and focus is LineEdit and not focus.get_global_rect().has_point(event.position):
 			focus.release_focus()
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var amount: float = event.factor if event.factor > 0 else 1.0
-			_scroll(amount * (1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1))
+			var direction := 1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
+			if event.ctrl_pressed:
+				timeline.zoom = clampf(timeline.zoom + 0.25 * direction,1.0,3.0)
+				_refresh()
+			else: _scroll(amount * direction)
 			get_viewport().set_input_as_handled()
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	if event.ctrl_pressed and event.keycode == KEY_S: save()
+	elif event.keycode == KEY_F5: _test()
 	elif event.keycode == KEY_ESCAPE:
 		if timeline.drag_lane >= 0: timeline.cancel_drag()
 		elif focus is LineEdit: focus.release_focus()
+		elif not timeline.selection.is_empty(): timeline.clear_selection()
 		else: request_close()
 	elif focus is LineEdit: return
 	elif event.ctrl_pressed and event.keycode == KEY_Z: undo()
 	elif event.ctrl_pressed and event.keycode == KEY_Y: redo()
+	elif event.ctrl_pressed and event.keycode == KEY_A: timeline.select_region(0,timeline.last_tick,0,5)
+	elif event.ctrl_pressed and event.keycode == KEY_C: _copy()
+	elif event.ctrl_pressed and event.keycode == KEY_X:
+		_copy()
+		_batch(timeline.selection,{})
+	elif event.ctrl_pressed and event.keycode == KEY_V: _paste()
+	elif event.ctrl_pressed and event.keycode == KEY_M: _move_selection(0,0,true)
+	elif event.keycode == KEY_DELETE: _batch(timeline.selection,{})
 	elif event.ctrl_pressed or event.alt_pressed: return
 	elif event.keycode == KEY_SPACE: toggle_play()
 	elif event.keycode == KEY_BRACKETLEFT: _mark(true)

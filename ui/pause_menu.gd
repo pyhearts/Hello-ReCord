@@ -47,3 +47,19 @@ func present(is_result: bool, cover: Texture2D, song: String, info: String,
 func _display_points(points: int) -> void:
 	var digits := "%07d" % points
 	$Card/Points.text = digits.left(1) + "," + digits.substr(1, 3) + "," + digits.right(3)
+
+func stats(accuracy: float, fast: int, slow: int, mean: float, diff: int, scores: PackedInt32Array, bins: PackedInt32Array, final: bool, misses: int):
+	var rank := "S+" if accuracy >= 99.5 else "S" if accuracy >= 98 else "A" if accuracy >= 95 else "B" if accuracy >= 90 else "C" if accuracy >= 80 else "D"
+	$Card/Rank.text = rank if final else ""
+	$Card/Delta.text = "PERSONAL BEST    %+d" % diff if final else ""
+	var clear := ""
+	if final and misses == 0:
+		clear = "ALL PERFECT+" if accuracy == 100.0 else "FULL COMBO"
+	$Card/ResultStats.text = "ACCURACY   %.2f%%      %s" % [accuracy,clear]
+	$Card/TimingStats.text = "FAST  %d     SLOW  %d     AVG  %+.1f ms" % [fast,slow,mean]
+	for i in bins.size():
+		var bar := $Card/Trend.get_child(i) as ColorRect
+		var fraction := scores[i] / (bins[i] * 100.0) if bins[i] else 0.0
+		bar.size.y = 2.0 + 12.0 * fraction
+		bar.position.y = 15.0 - bar.size.y
+		bar.color = Color("344744") if not bins[i] else Color("ff9383").lerp(Color("d0fa72"),pow(fraction,4))
