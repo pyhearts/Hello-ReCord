@@ -3,7 +3,7 @@
 [ext_resource type="PackedScene" path="res://ui/note.tscn" id="note"]
 
 [node name="FXNote" unique_id=1921428395 instance=ExtResource("note")]
-offset_right = 248.0
+offset_right = 186.0
 offset_bottom = 29.0
 color = Color(0.816, 0.98, 0.447, 1)
 

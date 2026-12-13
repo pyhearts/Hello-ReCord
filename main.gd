@@ -9,6 +9,8 @@ const LEVELS = ["NORMAL", "HARD", "MAXIMUM", "SC + FX"]
 const KEYS = [KEY_S, KEY_D, KEY_L, KEY_SEMICOLON, KEY_SPACE, KEY_ALT]
 const GRADES = ["PERFECT+", "PERFECT", "GREAT", "GOOD", "MISS"]
 const HIT_WINDOW := 0.15
+# Keep the original time on screen at 1x when repositioning the judgment line.
+const NOTE_TRAVEL_SECONDS := 590.0 / 408.0
 const PAPER = Color("f0ead2")
 const LIME = Color("d0fa72")
 const LIGHT = Color("dde5b6")
@@ -64,6 +66,12 @@ var tint := Color("618651")
 @onready var tabs = [$Menu/ChartInfo/Tab0, $Menu/ChartInfo/Tab1, $Menu/ChartInfo/Tab2, $Menu/ChartInfo/Tab3]
 @onready var tab_y: float = tabs[0].position.y
 @onready var board = $Game/Highway
+@onready var key_nodes := [$Game/Highway/Key0, $Game/Highway/Key1, $Game/Highway/Key2,
+		$Game/Highway/Key3, $Game/Highway/Key4, $Game/Highway/Key5]
+@onready var key_rest_y := key_nodes.map(func(button): return button.position.y)
+@onready var note_area: Control = $Game/Highway/Notes
+@onready var strike_y: float = $Game/Highway/Line.get_rect().get_center().y
+@onready var travel_distance: float = strike_y - note_area.position.y
 @onready var timing = $Game/Highway/TimingIndicator
 @onready var stage: ShaderMaterial = $Background.material
 
@@ -306,22 +314,26 @@ func spawn(note):
 	var lane: int = note.lane
 	var fx := lane >= 4
 	var bar := (FX_NOTE if fx else NOTE).instantiate() as ColorRect
-	bar.position.x = 4 + (256*(lane-4) if fx else 128*lane)
+	var key_rect: Rect2 = key_nodes[lane].get_rect()
+	bar.size.x = key_rect.size.x - 2.0
+	bar.position.x = key_rect.position.x + 1.0 - note_area.position.x
 	if lane == 5:
 		bar.get_node("Label").text = "▶    ALT    ▶"
 	elif lane in [1,2]:
 		bar.color = Color("a3ccbc")
-	board.get_node("Notes").add_child(bar)
+	note_area.add_child(bar)
 	note.bar = bar
 	active.append(note)
 
 func burst(lane):
-	var origin = Vector2(68+128*lane if lane<4 else 132+256*(lane-4),586)
+	var key_rect: Rect2 = key_nodes[lane].get_rect()
+	var origin = Vector2(key_rect.get_center().x, strike_y - 4.0)
+	var spread := key_rect.size.x * 0.36
 	for i in 8:
 		var spark := SPARK.instantiate() as ColorRect
 		if lane >= 4: spark.color = LIME
 		spark.scale.y = randf_range(0.6,1.5)
-		spark.position = origin+Vector2(randf_range(-47,47),0)
+		spark.position = origin+Vector2(randf_range(-spread,spread),0)
 		spark.rotation = randf_range(-0.5,0.5)
 		board.add_child(spark)
 		var tween = spark.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
@@ -393,7 +405,8 @@ func _process(delta):
 		cursor += 1
 	for note in active.duplicate():
 		var diff = note.time-clock
-		note.bar.position.y = 590-note.bar.size.y-maxf(0,diff)*408*speed
+		var remaining := maxf(0,diff) * speed / NOTE_TRAVEL_SECONDS
+		note.bar.position.y = travel_distance * (1.0 - remaining) - note.bar.size.y
 		if diff < -HIT_WINDOW:
 			judge(note,4)
 	if lead_in == 0 and not music.playing:
@@ -442,7 +455,7 @@ func set_lane(i, down):
 	if held[i] == down: return
 	held[i] = down
 	if down:
-		board.get_node("Key"+str(i)).position.y = 605 if i<4 else 661
+		key_nodes[i].position.y = key_rest_y[i] + 5.0
 		for lane in 4:
 			if lane == i or i == 4+(lane>>1):
 				board.get_node("Beam"+str(lane)).modulate.a = 1.0
@@ -472,11 +485,11 @@ func update_keys(delta):
 	if alt != alt_down: set_alt(alt)
 	var blend = 1.0-exp(-21*delta)
 	for i in 6:
-		var key = board.get_node("Key"+str(i))
+		var key = key_nodes[i]
 		var base = key.get_node("Base")
 		var idle = Color("26302f") if i<4 else Color("344734")
 		base.color = base.color.lerp(Color("667948") if held[i] else idle,blend)
-		key.position.y = lerpf(key.position.y,(600 if i<4 else 656)+(4 if held[i] else 0),blend)
+		key.position.y = lerpf(key.position.y,key_rest_y[i]+(4 if held[i] else 0),blend)
 		if i<4:
 			var beam = board.get_node("Beam"+str(i))
 			beam.modulate.a = lerpf(beam.modulate.a,0.7 if held[i] or held[4+(i>>1)] else 0.0,blend*0.55)
