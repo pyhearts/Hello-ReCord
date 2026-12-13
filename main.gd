@@ -4,12 +4,11 @@ const NOTE = preload("res://ui/note.tscn")
 const FX_NOTE = preload("res://ui/fx_note.tscn")
 const SPARK = preload("res://ui/spark.tscn")
 
-const SONGS = ["meadow", "cedar", "orbit"]
-const GENRES = ["CHILL HOUSE", "ELECTRO POP", "FUTURE BASS"]
-const TINTS = [Color("618651"), Color("b7663d"), Color("6658ad")]
+const Store = preload("res://song_store.gd")
 const LEVELS = ["NORMAL", "HARD", "MAXIMUM", "SC + FX"]
 const KEYS = [KEY_S, KEY_D, KEY_L, KEY_SEMICOLON, KEY_SPACE, KEY_ALT]
 const GRADES = ["PERFECT+", "PERFECT", "GREAT", "GOOD", "MISS"]
+const HIT_WINDOW := 0.15
 const PAPER = Color("f0ead2")
 const LIME = Color("d0fa72")
 const LIGHT = Color("dde5b6")
@@ -17,7 +16,15 @@ const INK = Color("14201f")
 const PANEL = Color("20302f")
 const GRAY = Color("a7b4ae")
 const WHITE = Color("f7f8ec")
-enum { MENU, PLAY, PAUSE, RESULT }
+enum { MENU, PLAY, PAUSE, RESULT, EDITOR }
+var catalog: Array = []
+var folder_list := PackedStringArray()
+var scan_delay := 0.0
+var first := 0
+var preview_start := 0.0
+var preview_end := 0.0
+var lead_in := 0.0
+@onready var rows = [$Menu/Library/Row0,$Menu/Library/Row1,$Menu/Library/Row2,$Menu/Library/Row3,$Menu/Library/Row4]
 var state = MENU
 var track := 0
 var level := 3
@@ -44,7 +51,7 @@ var reveal: Tween
 var preview_fade: Tween
 var preview_delay := 0.0
 var pulse := 0.0
-var hover := -1
+var hover: Control
 var tint := Color("618651")
 @onready var music: AudioStreamPlayer = $Music
 @onready var preview: AudioStreamPlayer = $Preview
@@ -57,15 +64,38 @@ var tint := Color("618651")
 @onready var tabs = [$Menu/ChartInfo/Tab0, $Menu/ChartInfo/Tab1, $Menu/ChartInfo/Tab2, $Menu/ChartInfo/Tab3]
 @onready var tab_y: float = tabs[0].position.y
 @onready var board = $Game/Highway
+@onready var timing = $Game/Highway/TimingIndicator
 @onready var stage: ShaderMaterial = $Background.material
 
 func _ready():
 	Input.use_accumulated_input = false
 	config.load("user://records.cfg")
+	refresh_catalog()
+
+func refresh_catalog(id := ""):
+	folder_list = Store.folders()
+	scan_delay = 1.5
+	catalog = Store.scan()
+	first = 0
+	track = 0
+	for i in catalog.size():
+		if catalog[i].id == id:
+			track = i
+			break
 	menu()
 
+func open_editor():
+	preview.stop()
+	state = EDITOR
+	$Menu.hide()
+	$ChartEditor.open(catalog,track,level)
+
+func close_editor(id: String, difficulty_index: int):
+	level = difficulty_index
+	refresh_catalog(id)
+
 func record_key():
-	return SONGS[track] + str(level)
+	return catalog[track].id + str(level)
 
 func number(n: int) -> String:
 	var digits := "%07d" % n
@@ -98,28 +128,56 @@ func menu():
 	$Menu.show()
 	$Game.hide()
 	$PauseMenu.hide()
-	hover = -1
+	hover = null
 	select_track()
 	show_screen($Menu)
 
 func select_track():
-	var path = "res://songs/" + SONGS[track] + "/"
-	data = JSON.parse_string(FileAccess.get_file_as_string(path+"chart.json"))
-	music.stream = load(path+"song.ogg")
-	deck.get_node("Cover").texture = load(path+"cover.svg")
+	var empty := catalog.is_empty()
+	chart_info.visible = not empty
+	deck.visible = not empty
+	$Menu/Start.visible = not empty
+	library.get_node("Count").text = "%02d    /    %02d" % [0 if empty else track+1,catalog.size()]
+	library.get_node("Heading").text = "Ctrl+E    Add a song" if empty else "MUSIC LIST"
+	if empty:
+		for row in rows: row.hide()
+		preview.stop()
+		return
+	var entry: Dictionary = catalog[track]
+	data = entry.chart
+	music.stream = Store.load_audio(entry.audio)
+	var length := music.stream.get_length() if music.stream else 0.0
+	preview_start = minf(32.0*60.0/data.bpm,length*0.25)
+	preview_end = minf(length,preview_start + 32.0*60.0/data.bpm)
+	deck.get_node("Cover").texture = Store.artwork(entry)
 	deck.get_node("Song").text = data.title
 	deck.get_node("CoverTitle").text = data.title.to_upper()
-	deck.get_node("Catalog").text = "HRC    /    00%d" % (track+1)
-	deck.get_node("Metadata").text = "%s      /      %d BPM      /      %s" % [GENRES[track],data.bpm,duration(music.stream.get_length())]
-	library.get_node("Count").text = "0%d    /    03" % (track+1)
+	deck.get_node("Catalog").text = "HRC    /    %03d" % (track+1)
+	deck.get_node("Metadata").text = "%s      /      %s BPM      /      %s" % [data.get("genre","CUSTOM"),String.num(data.bpm,4),duration(length)]
+	first = clampi(first, maxi(0,track-rows.size()+1), track)
+	first = mini(first,maxi(0,catalog.size()-rows.size()))
+	if Store.count(data,level)==0:
+		for i in 4:
+			if Store.count(data,i)>0:
+				level=i
+				break
 	if selection: selection.kill()
 	selection = motion()
 	selection.tween_property(deck,"position:x",deck_x,0.33).from(deck_x-20)
 	selection.tween_property(deck,"modulate:a",1.0,0.25).from(0.35)
-	selection.tween_method(update_tint,tint,TINTS[track],0.43)
-	for i in SONGS.size():
-		var row = library.get_node("Row"+str(i))
-		var chosen = i == track
+	selection.tween_method(update_tint,tint,Color.from_string(data.get("tint","618651"),Color("618651")),0.43)
+	for i in rows.size():
+		var row = rows[i]
+		var index = first+i
+		row.visible = index < catalog.size()
+		if not row.visible: continue
+		var item = catalog[index]
+		row.get_node("Song").text = item.chart.title
+		row.get_node("Tag").text = item.chart.get("genre","CUSTOM")
+		row.get_node("Number").text = "%02d" % (index+1)
+		row.get_node("Tempo").text = String.num(item.chart.bpm,1)
+		row.get_node("Thumb").texture = Store.artwork(item)
+		var chosen = index == track
 		selection.tween_property(row,"position:x",-24.0 if chosen else 0.0,0.24)
 		selection.tween_property(row.get_node("Plate"),"color",LIME if chosen else PANEL,0.19)
 		for field in ["Song","Number","BPM","Tempo","Tag"]:
@@ -142,46 +200,56 @@ func refresh_settings():
 	difficulty = motion()
 	$Menu/Speed.text = "%.1f×" % speed
 	chart_info.get_node("Best").text = number(config.get_value("scores",record_key(),0))
-	var pattern: String = data.charts[level].replace(" ","").replace("-","")
-	chart_info.get_node("Notes").text = "%d NOTES" % pattern.length()
+	var count := Store.count(data,level)
+	chart_info.get_node("Notes").text = ("%d NOTES" % count if count else "NO CHART") if music.stream else "AUDIO ERROR"
+	$Menu/Start.modulate.a = 1.0 if count and music.stream else 0.35
 	$Menu/FxTag.visible = level == 3
 	$Menu/Fx.visible = level == 3
 	for i in 4:
 		var tab = tabs[i]
+		tab.modulate.a = 1.0 if Store.count(data,i) else 0.35
 		tab.get_node("Name").add_theme_color_override("font_color",INK if i==level else WHITE)
 		difficulty.tween_property(tab.get_node("Plate"),"color",LIME if i==level else PANEL,0.15)
 	$Menu/Controls.text = "S   D   L   ;      /      SPACE    ALT (K)" if level==3 else "S   D   L   ;"
 
 func menu_frame(delta):
+	scan_delay -= delta
+	if scan_delay <= 0:
+		scan_delay = 1.5
+		if Store.folders() != folder_list:
+			refresh_catalog("" if catalog.is_empty() else catalog[track].id)
+			return
+	if catalog.is_empty(): return
 	var blend = 1.0-exp(-16.0*delta)
 	deck.get_node("Record").rotation += delta*0.7
-	if preview_delay > 0:
+	if music.stream and preview_delay > 0:
 		preview_delay -= delta
 		if preview_delay <= 0:
 			preview.stream = music.stream
-			preview.play(32.0*60.0/data.bpm)
+			preview.play(preview_start)
 			preview.volume_db = -44
 			preview_fade = motion()
 			preview_fade.tween_property(preview,"volume_db",-16.0,0.46)
-	if preview_delay <= 0 and (not preview.playing or preview.get_playback_position()>64.0*60.0/data.bpm-0.4):
+	if music.stream and preview_delay <= 0 and (not preview.playing or preview.get_playback_position()>preview_end-0.15):
 		preview_delay = 0.4
 		preview_fade = motion()
 		preview_fade.tween_property(preview,"volume_db",-48.0,0.38)
 	pulse += delta*data.bpm/60.0*TAU
-	for i in 3:
-		var row = library.get_node("Row"+str(i))
-		row.modulate = row.modulate.lerp(Color(1.28,1.28,1.28) if hover==i and i!=track else Color.WHITE,blend)
-		if i == track:
+	for i in rows.size():
+		var row = rows[i]
+		row.modulate = row.modulate.lerp(Color(1.28,1.28,1.28) if hover==row and first+i!=track else Color.WHITE,blend)
+		if first+i == track:
 			for j in 4:
 				row.get_node("Beat"+str(j)).scale.y = 0.65+0.4*sin(pulse+j*1.75)
 	for i in 4:
 		var tab = tabs[i]
-		var lift = 5.0 if i == level or hover == i+3 else 0.0
+		var lift = 5.0 if i == level or hover == tab else 0.0
 		tab.position.y = lerpf(tab.position.y,tab_y-lift,blend)
-	$Menu/Start.position.x = lerpf($Menu/Start.position.x,943 if hover==7 else 961,blend)
+	$Menu/Start.position.x = lerpf($Menu/Start.position.x,943 if hover==$Menu/Start else 961,blend)
 	$Menu/Start/Arrow.position.x = 269+4*sin(pulse*0.5)
 
 func start():
+	if catalog.is_empty() or not music.stream or Store.count(data,level)==0: return
 	state = PLAY
 	preview.stop()
 	$Menu.hide()
@@ -193,30 +261,33 @@ func start():
 	$Game/Left/Info.text = LEVELS[level]
 	for i in [4,5]:
 		board.get_node("Key"+str(i)).modulate.a = 1.0 if level==3 else 0.28
-	$Game/Left/BPM.text = "%d BPM     /     %.1f×" % [data.bpm,speed]
+	$Game/Left/BPM.text = "%s BPM     /     %.1f×" % [String.num(data.bpm,4),speed]
 	for child in board.get_node("Notes").get_children():
 		child.queue_free()
 	notes.clear()
 	active.clear()
-	var pattern: String = data.charts[level].replace(" ","")
+	var pattern := Store.pattern(data,level)
 	for i in pattern.length():
 		var lane = "0123AB".find(pattern[i])
 		if lane >= 0:
-			notes.append({"time": i*30.0/data.bpm, "lane":lane})
+			notes.append({"time": data.get("offset_ms",0)/1000.0+i*30.0/data.bpm, "lane":lane})
 	cursor = 0
 	points = 0
 	combo = 0
 	peak = 0
-	clock = 0
+	lead_in = maxf(0.0,1.5-notes[0].time)
+	clock = -lead_in
 	display_score = 0
 	counts.fill(0)
 	reset_keys()
 	if feedback: feedback.kill()
 	board.get_node("Feedback").modulate.a = 0
+	timing.clear()
 	update_score()
 	latency = AudioServer.get_output_latency()
+	music.stop()
 	music.stream_paused = false
-	music.play()
+	if lead_in == 0: music.play()
 
 func score():
 	return roundi(10000.0*points/notes.size())
@@ -258,7 +329,7 @@ func burst(lane):
 		tween.tween_property(spark,"modulate:a",0.0,0.28)
 		tween.chain().tween_callback(spark.queue_free)
 
-func judge(note, grade):
+func judge(note, grade, offset := 0.0):
 	active.erase(note)
 	note.bar.queue_free()
 	counts[grade] += 1
@@ -268,16 +339,22 @@ func judge(note, grade):
 	var popup = board.get_node("Feedback")
 	popup.get_node("Combo").text = str(combo) if combo > 1 else ""
 	popup.get_node("Judge").text = GRADES[grade]
-	popup.get_node("Judge").add_theme_color_override("font_color",[LIME,WHITE,LIGHT,Color("e9b58a"),Color("ff9383")][grade])
+	var grade_color: Color = [LIME,WHITE,LIGHT,Color("e9b58a"),Color("ff9383")][grade]
+	popup.get_node("Judge").add_theme_color_override("font_color",grade_color)
 	if feedback: feedback.kill()
 	feedback = motion()
 	popup.modulate.a = 1
 	feedback.tween_property(popup,"scale",Vector2.ONE,0.14).from(Vector2.ONE*1.14)
 	feedback.tween_property(popup,"modulate:a",0.0,0.18).set_delay(0.31)
-	if grade < 4: burst(note.lane)
+	if grade < 4:
+		timing.show_offset(offset, HIT_WINDOW, grade_color)
+		burst(note.lane)
+	else:
+		timing.show_miss(grade_color)
 	update_score()
 
 func song_time():
+	if lead_in > 0: return clock
 	return maxf(clock,music.get_playback_position()+AudioServer.get_time_since_last_mix()-latency)
 
 func hit(lane):
@@ -286,12 +363,12 @@ func hit(lane):
 		if note.lane != lane:
 			continue
 		var diff = now-note.time
-		if diff > 0.15:
+		if diff > HIT_WINDOW:
 			judge(note,4)
 			continue
 		var error = absf(diff)
-		if error <= 0.15:
-			judge(note,0 if error <= 0.028 else 1 if error <= 0.055 else 2 if error <= 0.095 else 3)
+		if error <= HIT_WINDOW:
+			judge(note,0 if error <= 0.028 else 1 if error <= 0.055 else 2 if error <= 0.095 else 3, diff)
 		break
 
 func _process(delta):
@@ -299,10 +376,15 @@ func _process(delta):
 		menu_frame(delta)
 		return
 	if state != PLAY: return
-	clock = song_time()
+	if lead_in > 0:
+		lead_in = maxf(0,lead_in-delta)
+		clock = -lead_in
+		if lead_in == 0: music.play()
+	else:
+		clock = song_time()
 	var length = music.stream.get_length()
 	$Game/Right/Progress.size.x = 265*clampf(clock/length,0,1)
-	$Game/Right/Time.text = duration(clock)+"   /   "+duration(length)
+	$Game/Right/Time.text = duration(maxf(clock,0))+"   /   "+duration(length)
 	display_score = lerpf(display_score,score(),1.0-exp(-31*delta))
 	$Game/Right/Score.text = number(roundi(display_score))
 	update_keys(delta)
@@ -312,9 +394,14 @@ func _process(delta):
 	for note in active.duplicate():
 		var diff = note.time-clock
 		note.bar.position.y = 590-note.bar.size.y-maxf(0,diff)*408*speed
-		if diff < -0.15:
+		if diff < -HIT_WINDOW:
 			judge(note,4)
-	if not music.playing:
+	if lead_in == 0 and not music.playing:
+		for note in active.duplicate(): judge(note,4)
+		while cursor < notes.size():
+			spawn(notes[cursor])
+			judge(notes[cursor],4)
+			cursor += 1
 		finish()
 
 func show_panel(new_record := false):
@@ -394,31 +481,46 @@ func update_keys(delta):
 			var beam = board.get_node("Beam"+str(i))
 			beam.modulate.a = lerpf(beam.modulate.a,0.7 if held[i] or held[4+(i>>1)] else 0.0,blend*0.55)
 
-func item_at(pos):
-	for i in 3:
-		if library.get_node("Row"+str(i)).get_global_rect().has_point(pos): return i
-	for i in 4:
-		if tabs[i].get_global_rect().has_point(pos): return i+3
-	if $Menu/Start.get_global_rect().has_point(pos): return 7
-	if deck.get_node("Cover").get_global_rect().has_point(pos): return 8
-	return -1
+func item_at(pos) -> Control:
+	for row in rows:
+		if row.visible and row.get_global_rect().has_point(pos): return row
+	for tab in tabs:
+		if tab.get_global_rect().has_point(pos): return tab
+	if $Menu/Start.get_global_rect().has_point(pos): return $Menu/Start
+	if $Menu/Deck/Cover.get_global_rect().has_point(pos): return $Menu/Deck/Cover
+	return null
+
+func move_track(step: int):
+	track = posmod(track + step, catalog.size())
+	select_track()
 
 func _input(event):
+	if state == EDITOR: return
+	if state == MENU:
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.ctrl_pressed and event.keycode == KEY_E:
+				get_viewport().set_input_as_handled()
+				open_editor()
+				return
+			if event.keycode == KEY_F5:
+				refresh_catalog("" if catalog.is_empty() else catalog[track].id)
+				return
+		if catalog.is_empty(): return
 	if state == MENU and event is InputEventMouseMotion:
 		hover = item_at(event.position)
 	if state == MENU and event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var item = item_at(event.position)
-			if item == 7: start()
-			elif item == 8 or item in [0,1,2]:
-				track = (track+1)%3 if item==8 else item
-				select_track()
-			elif item in [3,4,5,6]:
-				level = item-3
+			if item == $Menu/Start: start()
+			elif item == $Menu/Deck/Cover: move_track(1)
+			elif item in tabs and Store.count(data,tabs.find(item))>0:
+				level = tabs.find(item)
 				refresh_settings()
+			elif item in rows:
+				track = first + rows.find(item)
+				select_track()
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-			track = (track+(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else 2))%3
-			select_track()
+			move_track(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
 	if not event is InputEventKey or event.echo: return
 	var key = event.keycode
 	if state == PLAY and key != KEY_ESCAPE:
@@ -429,12 +531,13 @@ func _input(event):
 	match state:
 		MENU:
 			match key:
-				KEY_LEFT, KEY_RIGHT:
-					track = (track+(1 if key==KEY_RIGHT else 2))%3
-					select_track()
+				KEY_UP, KEY_DOWN:
+					move_track(1 if key==KEY_DOWN else -1)
 					return
-				KEY_UP: level = (level+1)%4
-				KEY_DOWN: level = (level+3)%4
+				KEY_LEFT, KEY_RIGHT:
+					for i in LEVELS.size():
+						level = posmod(level + (1 if key==KEY_RIGHT else -1), LEVELS.size())
+						if Store.count(data,level)>0: break
 				KEY_MINUS: speed = maxf(0.6,speed-0.1)
 				KEY_EQUAL, KEY_PLUS: speed = minf(2.5,speed+0.1)
 				KEY_ENTER:

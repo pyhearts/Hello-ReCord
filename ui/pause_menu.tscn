@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/pause_menu.gd" id="menu"]
-[ext_resource type="Texture2D" path="res://songs/meadow/cover.svg" id="art0"]
+[ext_resource type="Texture2D" path="res://ui/record.svg" id="art0"]
 
 [sub_resource type="SystemFont" id="body"]
 font_names = PackedStringArray("Segoe UI", "Arial")
@@ -135,6 +135,8 @@ texture_filter = 4
 
 
 [node name="Song" type="Label" parent="Card"]
+clip_text = true
+text_overrun_behavior = 3
 offset_left = 42
 offset_top = 379
 offset_right = 420

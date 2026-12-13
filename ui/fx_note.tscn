@@ -1,16 +1,20 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://bmrul7vhhynap"]
 
 [ext_resource type="PackedScene" path="res://ui/note.tscn" id="note"]
 
-[node name="FXNote" instance=ExtResource("note")]
+[node name="FXNote" unique_id=1921428395 instance=ExtResource("note")]
 offset_right = 248.0
 offset_bottom = 29.0
 color = Color(0.816, 0.98, 0.447, 1)
 
-[node name="Label" type="Label" parent="."]
+[node name="Highlight" parent="." index="0"]
+layout_mode = 0
+
+[node name="Label" type="Label" parent="." index="1" unique_id=1151580899]
+visible = false
+layout_mode = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
-mouse_filter = 2
 theme_override_colors/font_color = Color(0.078, 0.125, 0.122, 1)
 text = "◀    SPACE    ◀"
 horizontal_alignment = 1

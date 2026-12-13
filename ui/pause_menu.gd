@@ -47,4 +47,3 @@ func present(is_result: bool, cover: Texture2D, song: String, info: String,
 func _display_points(points: int) -> void:
 	var digits := "%07d" % points
 	$Card/Points.text = digits.left(1) + "," + digits.substr(1, 3) + "," + digits.right(3)
-
