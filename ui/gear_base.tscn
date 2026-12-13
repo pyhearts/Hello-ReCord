@@ -1,0 +1,159 @@
+[gd_scene format=3]
+
+[node name="GearBase" type="Control"]
+offset_right = 416.0
+offset_bottom = 46.0
+mouse_filter = 2
+
+[node name="Frame" type="Polygon2D" parent="."]
+color = Color(0.6784, 0.7569, 0.4706, 1)
+polygon = PackedVector2Array(12, 0, 404, 0, 404, 12, 416, 24, 416, 46, 0, 46, 0, 24, 12, 12)
+antialiased = false
+
+[node name="Housing" type="Polygon2D" parent="."]
+color = Color(0.0431, 0.0627, 0.0745, 1)
+polygon = PackedVector2Array(16, 0, 400, 0, 400, 14, 412, 26, 412, 46, 4, 46, 4, 26, 16, 14)
+antialiased = false
+
+[node name="TopBevel" type="Polygon2D" parent="."]
+color = Color(0.2510, 0.3216, 0.2863, 1)
+polygon = PackedVector2Array(16, 0, 400, 0, 400, 4, 16, 4)
+antialiased = true
+
+[node name="Face" type="Polygon2D" parent="."]
+color = Color(0.1412, 0.2000, 0.2000, 1)
+polygon = PackedVector2Array(16, 4, 400, 4, 400, 14, 412, 26, 412, 46, 4, 46, 4, 26, 16, 14)
+antialiased = true
+
+[node name="Foot" type="Polygon2D" parent="."]
+color = Color(0.0667, 0.0980, 0.1098, 1)
+polygon = PackedVector2Array(4, 36, 412, 36, 412, 46, 4, 46)
+antialiased = false
+
+[node name="Recess" type="Polygon2D" parent="."]
+color = Color(0.0627, 0.1059, 0.1176, 1)
+polygon = PackedVector2Array(146, 4, 270, 4, 248, 36, 168, 36)
+antialiased = true
+
+[node name="Badge" type="Polygon2D" parent="."]
+color = Color(0.1098, 0.1608, 0.1647, 1)
+polygon = PackedVector2Array(159, 4, 257, 4, 235, 36, 181, 36)
+antialiased = true
+
+[node name="Left" type="Node2D" parent="."]
+position = Vector2(0, 0)
+scale = Vector2(1, 1)
+
+[node name="Rim" type="Polygon2D" parent="Left"]
+color = Color(0.3412, 0.4275, 0.3569, 1)
+polygon = PackedVector2Array(16, 4, 146, 4, 168, 36, 164, 36, 144, 7, 16, 7)
+antialiased = true
+
+[node name="Channel" type="Polygon2D" parent="Left"]
+color = Color(0.0510, 0.0824, 0.0902, 1)
+polygon = PackedVector2Array(26, 14, 138, 14, 148, 28, 12, 28)
+antialiased = true
+
+[node name="Light" type="Polygon2D" parent="Left"]
+color = Color(0.6784, 0.7569, 0.4706, 1)
+polygon = PackedVector2Array(28, 18, 91, 18, 87, 24, 22, 24)
+antialiased = true
+
+[node name="Vent0" type="Polygon2D" parent="Left"]
+color = Color(0.5137, 0.6118, 0.4118, 1)
+polygon = PackedVector2Array(96, 18, 102, 18, 98, 24, 92, 24)
+antialiased = true
+
+[node name="Vent1" type="Polygon2D" parent="Left"]
+color = Color(0.4314, 0.5294, 0.3686, 1)
+polygon = PackedVector2Array(105, 18, 111, 18, 107, 24, 101, 24)
+antialiased = true
+
+[node name="Vent2" type="Polygon2D" parent="Left"]
+color = Color(0.3373, 0.4196, 0.3294, 1)
+polygon = PackedVector2Array(114, 18, 120, 18, 116, 24, 110, 24)
+antialiased = true
+
+[node name="Vent3" type="Polygon2D" parent="Left"]
+color = Color(0.2549, 0.3451, 0.2863, 1)
+polygon = PackedVector2Array(123, 18, 129, 18, 125, 24, 119, 24)
+antialiased = true
+
+[node name="Vent4" type="Polygon2D" parent="Left"]
+color = Color(0.2078, 0.2667, 0.2431, 1)
+polygon = PackedVector2Array(132, 18, 138, 18, 134, 24, 128, 24)
+antialiased = true
+
+[node name="LowerLip" type="Polygon2D" parent="Left"]
+color = Color(0.2000, 0.2784, 0.2627, 1)
+polygon = PackedVector2Array(4, 36, 164, 36, 170, 41, 4, 41)
+antialiased = true
+
+[node name="Right" type="Node2D" parent="."]
+position = Vector2(416, 0)
+scale = Vector2(-1, 1)
+
+[node name="Rim" type="Polygon2D" parent="Right"]
+color = Color(0.3412, 0.4275, 0.3569, 1)
+polygon = PackedVector2Array(16, 4, 146, 4, 168, 36, 164, 36, 144, 7, 16, 7)
+antialiased = true
+
+[node name="Channel" type="Polygon2D" parent="Right"]
+color = Color(0.0510, 0.0824, 0.0902, 1)
+polygon = PackedVector2Array(26, 14, 138, 14, 148, 28, 12, 28)
+antialiased = true
+
+[node name="Light" type="Polygon2D" parent="Right"]
+color = Color(0.6784, 0.7569, 0.4706, 1)
+polygon = PackedVector2Array(28, 18, 91, 18, 87, 24, 22, 24)
+antialiased = true
+
+[node name="Vent0" type="Polygon2D" parent="Right"]
+color = Color(0.5137, 0.6118, 0.4118, 1)
+polygon = PackedVector2Array(96, 18, 102, 18, 98, 24, 92, 24)
+antialiased = true
+
+[node name="Vent1" type="Polygon2D" parent="Right"]
+color = Color(0.4314, 0.5294, 0.3686, 1)
+polygon = PackedVector2Array(105, 18, 111, 18, 107, 24, 101, 24)
+antialiased = true
+
+[node name="Vent2" type="Polygon2D" parent="Right"]
+color = Color(0.3373, 0.4196, 0.3294, 1)
+polygon = PackedVector2Array(114, 18, 120, 18, 116, 24, 110, 24)
+antialiased = true
+
+[node name="Vent3" type="Polygon2D" parent="Right"]
+color = Color(0.2549, 0.3451, 0.2863, 1)
+polygon = PackedVector2Array(123, 18, 129, 18, 125, 24, 119, 24)
+antialiased = true
+
+[node name="Vent4" type="Polygon2D" parent="Right"]
+color = Color(0.2078, 0.2667, 0.2431, 1)
+polygon = PackedVector2Array(132, 18, 138, 18, 134, 24, 128, 24)
+antialiased = true
+
+[node name="LowerLip" type="Polygon2D" parent="Right"]
+color = Color(0.2000, 0.2784, 0.2627, 1)
+polygon = PackedVector2Array(4, 36, 164, 36, 170, 41, 4, 41)
+antialiased = true
+
+[node name="Mark0" type="Polygon2D" parent="."]
+color = Color(0.8157, 0.9804, 0.4471, 1)
+polygon = PackedVector2Array(197, 14, 202, 14, 198, 26, 193, 26)
+antialiased = true
+
+[node name="Mark1" type="Polygon2D" parent="."]
+color = Color(0.8157, 0.9804, 0.4471, 1)
+polygon = PackedVector2Array(204, 8, 209, 8, 205, 32, 200, 32)
+antialiased = true
+
+[node name="Mark2" type="Polygon2D" parent="."]
+color = Color(0.8157, 0.9804, 0.4471, 1)
+polygon = PackedVector2Array(211, 11, 216, 11, 212, 29, 207, 29)
+antialiased = true
+
+[node name="Mark3" type="Polygon2D" parent="."]
+color = Color(0.8157, 0.9804, 0.4471, 1)
+polygon = PackedVector2Array(218, 15, 223, 15, 219, 25, 214, 25)
+antialiased = true

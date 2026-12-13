@@ -22,11 +22,11 @@ enum { MENU, PLAY, PAUSE, RESULT, EDITOR }
 var catalog: Array = []
 var folder_list := PackedStringArray()
 var scan_delay := 0.0
-var first := 0
 var preview_start := 0.0
 var preview_end := 0.0
 var lead_in := 0.0
 @onready var rows = [$Menu/Library/Row0,$Menu/Library/Row1,$Menu/Library/Row2,$Menu/Library/Row3,$Menu/Library/Row4]
+@onready var row_y := rows.map(func(row): return row.position.y)
 var state = MENU
 var track := 0
 var level := 3
@@ -35,6 +35,7 @@ var data: Dictionary
 var config := ConfigFile.new()
 var notes: Array = []
 var active: Array = []
+var missed_bars: Array = []
 var cursor := 0
 var combo := 0
 var peak := 0
@@ -54,7 +55,7 @@ var preview_fade: Tween
 var preview_delay := 0.0
 var pulse := 0.0
 var hover: Control
-var tint := Color("618651")
+var tint := Store.DEFAULT_TINT
 @onready var music: AudioStreamPlayer = $Music
 @onready var preview: AudioStreamPlayer = $Preview
 @onready var deck = $Menu/Deck
@@ -84,7 +85,6 @@ func refresh_catalog(id := ""):
 	folder_list = Store.folders()
 	scan_delay = 1.5
 	catalog = Store.scan()
-	first = 0
 	track = 0
 	for i in catalog.size():
 		if catalog[i].id == id:
@@ -140,7 +140,14 @@ func menu():
 	select_track()
 	show_screen($Menu)
 
-func select_track():
+func row_track(slot: int) -> int:
+	var delta := slot - (rows.size() >> 1)
+	var count := catalog.size()
+	if count == 0 or delta < -((count - 1) >> 1) or delta > (count >> 1):
+		return -1
+	return posmod(track + delta, count)
+
+func select_track(step := 0):
 	var empty := catalog.is_empty()
 	chart_info.visible = not empty
 	deck.visible = not empty
@@ -162,8 +169,6 @@ func select_track():
 	deck.get_node("CoverTitle").text = data.title.to_upper()
 	deck.get_node("Catalog").text = "HRC    /    %03d" % (track+1)
 	deck.get_node("Metadata").text = "%s      /      %s BPM      /      %s" % [data.get("genre","CUSTOM"),String.num(data.bpm,4),duration(length)]
-	first = clampi(first, maxi(0,track-rows.size()+1), track)
-	first = mini(first,maxi(0,catalog.size()-rows.size()))
 	if Store.count(data,level)==0:
 		for i in 4:
 			if Store.count(data,i)>0:
@@ -173,23 +178,26 @@ func select_track():
 	selection = motion()
 	selection.tween_property(deck,"position:x",deck_x,0.33).from(deck_x-20)
 	selection.tween_property(deck,"modulate:a",1.0,0.25).from(0.35)
-	selection.tween_method(update_tint,tint,Color.from_string(data.get("tint","618651"),Color("618651")),0.43)
+	selection.tween_method(update_tint,tint,Color.from_string(data.get("tint",""),Store.DEFAULT_TINT),0.43)
 	for i in rows.size():
 		var row = rows[i]
-		var index = first+i
-		row.visible = index < catalog.size()
+		var index := row_track(i)
+		row.visible = index >= 0
 		if not row.visible: continue
 		var item = catalog[index]
 		row.get_node("Song").text = item.chart.title
 		row.get_node("Tag").text = item.chart.get("genre","CUSTOM")
 		row.get_node("Number").text = "%02d" % (index+1)
-		row.get_node("Tempo").text = String.num(item.chart.bpm,1)
 		row.get_node("Thumb").texture = Store.artwork(item)
 		var chosen = index == track
+		if step:
+			selection.tween_property(row, "position:y", row_y[i], 0.22).from(row_y[i] + signi(step)*15)
+		else:
+			row.position.y = row_y[i]
 		selection.tween_property(row,"position:x",-24.0 if chosen else 0.0,0.24)
 		selection.tween_property(row.get_node("Plate"),"color",LIME if chosen else PANEL,0.19)
-		for field in ["Song","Number","BPM","Tempo","Tag"]:
-			var color = WHITE if field in ["Song","Tempo"] else GRAY
+		for field in ["Song","Number","Tag"]:
+			var color = WHITE if field == "Song" else GRAY
 			row.get_node(field).add_theme_color_override("font_color",INK if chosen else color)
 		for j in 4:
 			row.get_node("Beat"+str(j)).visible = chosen
@@ -245,8 +253,9 @@ func menu_frame(delta):
 	pulse += delta*data.bpm/60.0*TAU
 	for i in rows.size():
 		var row = rows[i]
-		row.modulate = row.modulate.lerp(Color(1.28,1.28,1.28) if hover==row and first+i!=track else Color.WHITE,blend)
-		if first+i == track:
+		var chosen := i == (rows.size() >> 1)
+		row.modulate = row.modulate.lerp(Color(1.28,1.28,1.28) if hover==row and not chosen else Color.WHITE,blend)
+		if chosen:
 			for j in 4:
 				row.get_node("Beat"+str(j)).scale.y = 0.65+0.4*sin(pulse+j*1.75)
 	for i in 4:
@@ -274,11 +283,13 @@ func start():
 		child.queue_free()
 	notes.clear()
 	active.clear()
-	var pattern := Store.pattern(data,level)
-	for i in pattern.length():
-		var lane = "0123AB".find(pattern[i])
-		if lane >= 0:
-			notes.append({"time": data.get("offset_ms",0)/1000.0+i*30.0/data.bpm, "lane":lane})
+	missed_bars.clear()
+	var pattern := Store.decode(data,level)
+	var tick_seconds := 240.0 / (float(data.bpm) * Store.TICKS_PER_BAR)
+	for tick in pattern:
+		var time: float = data.get("offset_ms",0)/1000.0 + tick * tick_seconds
+		for lane in pattern[tick]:
+			notes.append({"time":time, "lane":lane})
 	cursor = 0
 	points = 0
 	combo = 0
@@ -322,6 +333,8 @@ func spawn(note):
 	elif lane in [1,2]:
 		bar.color = Color("a3ccbc")
 	note_area.add_child(bar)
+	# The taller FX bar stays visible above the regular notes in a chord.
+	if fx: note_area.move_child(bar, 0)
 	note.bar = bar
 	active.append(note)
 
@@ -343,7 +356,11 @@ func burst(lane):
 
 func judge(note, grade, offset := 0.0):
 	active.erase(note)
-	note.bar.queue_free()
+	if grade == 4 and music.playing:
+		# Keep scrolling after the timing window closes, without accepting more hits.
+		missed_bars.append(note)
+	else:
+		note.bar.queue_free()
 	counts[grade] += 1
 	points += [100,95,70,40,0][grade]
 	combo = combo+1 if grade < 4 else 0
@@ -383,6 +400,10 @@ func hit(lane):
 			judge(note,0 if error <= 0.028 else 1 if error <= 0.055 else 2 if error <= 0.095 else 3, diff)
 		break
 
+func position_note(note):
+	var remaining: float = (note.time - clock) * speed / NOTE_TRAVEL_SECONDS
+	note.bar.position.y = travel_distance * (1.0 - remaining) - note.bar.size.y
+
 func _process(delta):
 	if state == MENU:
 		menu_frame(delta)
@@ -404,11 +425,16 @@ func _process(delta):
 		spawn(notes[cursor])
 		cursor += 1
 	for note in active.duplicate():
-		var diff = note.time-clock
-		var remaining := maxf(0,diff) * speed / NOTE_TRAVEL_SECONDS
-		note.bar.position.y = travel_distance * (1.0 - remaining) - note.bar.size.y
-		if diff < -HIT_WINDOW:
+		if clock - note.time > HIT_WINDOW:
 			judge(note,4)
+		else:
+			position_note(note)
+	for i in range(missed_bars.size()-1, -1, -1):
+		var note = missed_bars[i]
+		position_note(note)
+		if note.bar.position.y >= note_area.size.y or not music.playing:
+			note.bar.queue_free()
+			missed_bars.remove_at(i)
 	if lead_in == 0 and not music.playing:
 		for note in active.duplicate(): judge(note,4)
 		while cursor < notes.size():
@@ -458,7 +484,9 @@ func set_lane(i, down):
 		key_nodes[i].position.y = key_rest_y[i] + 5.0
 		for lane in 4:
 			if lane == i or i == 4+(lane>>1):
-				board.get_node("Beam"+str(lane)).modulate.a = 1.0
+				var beam = board.get_node("Beam"+str(lane))
+				beam.offset_bottom = key_nodes[lane].position.y
+				beam.modulate.a = 1.0
 		hit(i)
 
 func set_alt(down):
@@ -492,6 +520,7 @@ func update_keys(delta):
 		key.position.y = lerpf(key.position.y,key_rest_y[i]+(4 if held[i] else 0),blend)
 		if i<4:
 			var beam = board.get_node("Beam"+str(i))
+			beam.offset_bottom = key.position.y
 			beam.modulate.a = lerpf(beam.modulate.a,0.7 if held[i] or held[4+(i>>1)] else 0.0,blend*0.55)
 
 func item_at(pos) -> Control:
@@ -505,7 +534,7 @@ func item_at(pos) -> Control:
 
 func move_track(step: int):
 	track = posmod(track + step, catalog.size())
-	select_track()
+	select_track(step)
 
 func _input(event):
 	if state == EDITOR: return
@@ -530,8 +559,7 @@ func _input(event):
 				level = tabs.find(item)
 				refresh_settings()
 			elif item in rows:
-				track = first + rows.find(item)
-				select_track()
+				move_track(rows.find(item) - (rows.size() >> 1))
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			move_track(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
 	if not event is InputEventKey or event.echo: return

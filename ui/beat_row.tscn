@@ -1,151 +1,40 @@
 [gd_scene format=3]
 
-[sub_resource type="StyleBoxEmpty" id="blank"]
-
 [node name="BeatRow" type="Control"]
-offset_right = 852
-offset_bottom = 25
-
-[node name="Stripe" type="ColorRect" parent="."]
-offset_right = 852
-offset_bottom = 24
-color = Color(0.12, 0.18, 0.18, 1)
+offset_right = 680
+offset_bottom = 1
 mouse_filter = 2
 
-[node name="Beat" type="Button" parent="."]
+[node name="Line" type="ColorRect" parent="."]
+offset_left = 72
+offset_top = 0
+offset_right = 608
+offset_bottom = 1
+mouse_filter = 2
+color = Color(0.2588, 0.3176, 0.3137, 1)
+
+[node name="Beat" type="Label" parent="."]
 offset_left = 0
-offset_right = 106
-offset_bottom = 24
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 13
-theme_override_styles/normal = SubResource("blank")
-theme_override_styles/hover = SubResource("blank")
-theme_override_styles/pressed = SubResource("blank")
-theme_override_styles/disabled = SubResource("blank")
-text = "01.1"
-
-[node name="Lane0" type="Button" parent="."]
-offset_left = 108
-offset_right = 230
-offset_bottom = 24
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 13
-theme_override_styles/normal = SubResource("blank")
-theme_override_styles/hover = SubResource("blank")
-theme_override_styles/pressed = SubResource("blank")
-theme_override_styles/disabled = SubResource("blank")
-
-[node name="Cell" type="ColorRect" parent="Lane0"]
-offset_left = 1
-offset_top = 1
-offset_right = 121
-offset_bottom = 23
+offset_top = -11
+offset_right = 57
+offset_bottom = 11
 mouse_filter = 2
-color = Color(0.14, 0.2, 0.19, 1)
+text = "01"
+vertical_alignment = 1
+horizontal_alignment = 2
+clip_text = true
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.8667, 0.898, 0.7137, 1)
 
-
-[node name="Lane1" type="Button" parent="."]
-offset_left = 232
-offset_right = 354
-offset_bottom = 24
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 13
-theme_override_styles/normal = SubResource("blank")
-theme_override_styles/hover = SubResource("blank")
-theme_override_styles/pressed = SubResource("blank")
-theme_override_styles/disabled = SubResource("blank")
-
-[node name="Cell" type="ColorRect" parent="Lane1"]
-offset_left = 1
-offset_top = 1
-offset_right = 121
-offset_bottom = 23
+[node name="Time" type="Label" parent="."]
+offset_left = 620
+offset_top = -11
+offset_right = 680
+offset_bottom = 11
 mouse_filter = 2
-color = Color(0.14, 0.2, 0.19, 1)
-
-
-[node name="Lane2" type="Button" parent="."]
-offset_left = 356
-offset_right = 478
-offset_bottom = 24
-focus_mode = 0
-mouse_default_cursor_shape = 2
+text = "0:00"
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
 theme_override_font_sizes/font_size = 13
-theme_override_styles/normal = SubResource("blank")
-theme_override_styles/hover = SubResource("blank")
-theme_override_styles/pressed = SubResource("blank")
-theme_override_styles/disabled = SubResource("blank")
-
-[node name="Cell" type="ColorRect" parent="Lane2"]
-offset_left = 1
-offset_top = 1
-offset_right = 121
-offset_bottom = 23
-mouse_filter = 2
-color = Color(0.14, 0.2, 0.19, 1)
-
-
-[node name="Lane3" type="Button" parent="."]
-offset_left = 480
-offset_right = 602
-offset_bottom = 24
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 13
-theme_override_styles/normal = SubResource("blank")
-theme_override_styles/hover = SubResource("blank")
-theme_override_styles/pressed = SubResource("blank")
-theme_override_styles/disabled = SubResource("blank")
-
-[node name="Cell" type="ColorRect" parent="Lane3"]
-offset_left = 1
-offset_top = 1
-offset_right = 121
-offset_bottom = 23
-mouse_filter = 2
-color = Color(0.14, 0.2, 0.19, 1)
-
-
-[node name="Lane4" type="Button" parent="."]
-offset_left = 604
-offset_right = 726
-offset_bottom = 24
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 13
-theme_override_styles/normal = SubResource("blank")
-theme_override_styles/hover = SubResource("blank")
-theme_override_styles/pressed = SubResource("blank")
-theme_override_styles/disabled = SubResource("blank")
-
-[node name="Cell" type="ColorRect" parent="Lane4"]
-offset_left = 1
-offset_top = 1
-offset_right = 121
-offset_bottom = 23
-mouse_filter = 2
-color = Color(0.14, 0.2, 0.19, 1)
-
-
-[node name="Lane5" type="Button" parent="."]
-offset_left = 728
-offset_right = 850
-offset_bottom = 24
-focus_mode = 0
-mouse_default_cursor_shape = 2
-theme_override_font_sizes/font_size = 13
-theme_override_styles/normal = SubResource("blank")
-theme_override_styles/hover = SubResource("blank")
-theme_override_styles/pressed = SubResource("blank")
-theme_override_styles/disabled = SubResource("blank")
-
-[node name="Cell" type="ColorRect" parent="Lane5"]
-offset_left = 1
-offset_top = 1
-offset_right = 121
-offset_bottom = 23
-mouse_filter = 2
-color = Color(0.14, 0.2, 0.19, 1)
+theme_override_colors/font_color = Color(0.5647, 0.651, 0.6196, 1)

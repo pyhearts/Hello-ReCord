@@ -1,0 +1,300 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/chart_timeline.gd" id="timeline"]
+[ext_resource type="PackedScene" path="res://ui/note.tscn" id="note"]
+[ext_resource type="Shader" path="res://ui/waveform.gdshader" id="wave"]
+
+[sub_resource type="ShaderMaterial" id="envelope"]
+resource_local_to_scene = true
+shader = ExtResource("wave")
+
+[node name="Timeline" type="Control"]
+offset_right = 680
+offset_bottom = 544
+script = ExtResource("timeline")
+
+[node name="Track" type="ColorRect" parent="."]
+offset_left = 72
+offset_top = 0
+offset_right = 608
+offset_bottom = 504
+mouse_filter = 2
+color = Color(0.0392, 0.0706, 0.0745, 1)
+
+[node name="Lane4" type="ColorRect" parent="."]
+offset_left = 73
+offset_top = 0
+offset_right = 147
+offset_bottom = 504
+mouse_filter = 2
+color = Color(0.1412, 0.2039, 0.1529, 1)
+
+[node name="Key4" type="ColorRect" parent="."]
+offset_left = 73
+offset_top = 504
+offset_right = 147
+offset_bottom = 544
+mouse_filter = 2
+color = Color(0.2039, 0.2824, 0.1961, 1)
+
+[node name="Stripe4" type="ColorRect" parent="."]
+offset_left = 73
+offset_top = 504
+offset_right = 147
+offset_bottom = 507
+mouse_filter = 2
+color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Head4" type="Label" parent="."]
+offset_left = 73
+offset_top = 505
+offset_right = 147
+offset_bottom = 543
+mouse_filter = 2
+text = "FX L"
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Lane0" type="ColorRect" parent="."]
+offset_left = 149
+offset_top = 0
+offset_right = 243
+offset_bottom = 504
+mouse_filter = 2
+color = Color(0.0941, 0.1373, 0.1412, 1)
+
+[node name="Key0" type="ColorRect" parent="."]
+offset_left = 149
+offset_top = 504
+offset_right = 243
+offset_bottom = 544
+mouse_filter = 2
+color = Color(0.1608, 0.2314, 0.2275, 1)
+
+[node name="Stripe0" type="ColorRect" parent="."]
+offset_left = 149
+offset_top = 504
+offset_right = 243
+offset_bottom = 507
+mouse_filter = 2
+color = Color(0.9412, 0.9176, 0.8235, 1)
+
+[node name="Head0" type="Label" parent="."]
+offset_left = 149
+offset_top = 505
+offset_right = 243
+offset_bottom = 543
+mouse_filter = 2
+text = "S"
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.9412, 0.9176, 0.8235, 1)
+
+[node name="Lane1" type="ColorRect" parent="."]
+offset_left = 245
+offset_top = 0
+offset_right = 339
+offset_bottom = 504
+mouse_filter = 2
+color = Color(0.1176, 0.1765, 0.1765, 1)
+
+[node name="Key1" type="ColorRect" parent="."]
+offset_left = 245
+offset_top = 504
+offset_right = 339
+offset_bottom = 544
+mouse_filter = 2
+color = Color(0.1608, 0.2314, 0.2275, 1)
+
+[node name="Stripe1" type="ColorRect" parent="."]
+offset_left = 245
+offset_top = 504
+offset_right = 339
+offset_bottom = 507
+mouse_filter = 2
+color = Color(0.6392, 0.8, 0.7373, 1)
+
+[node name="Head1" type="Label" parent="."]
+offset_left = 245
+offset_top = 505
+offset_right = 339
+offset_bottom = 543
+mouse_filter = 2
+text = "D"
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.6392, 0.8, 0.7373, 1)
+
+[node name="Lane2" type="ColorRect" parent="."]
+offset_left = 341
+offset_top = 0
+offset_right = 435
+offset_bottom = 504
+mouse_filter = 2
+color = Color(0.1176, 0.1765, 0.1765, 1)
+
+[node name="Key2" type="ColorRect" parent="."]
+offset_left = 341
+offset_top = 504
+offset_right = 435
+offset_bottom = 544
+mouse_filter = 2
+color = Color(0.1608, 0.2314, 0.2275, 1)
+
+[node name="Stripe2" type="ColorRect" parent="."]
+offset_left = 341
+offset_top = 504
+offset_right = 435
+offset_bottom = 507
+mouse_filter = 2
+color = Color(0.6392, 0.8, 0.7373, 1)
+
+[node name="Head2" type="Label" parent="."]
+offset_left = 341
+offset_top = 505
+offset_right = 435
+offset_bottom = 543
+mouse_filter = 2
+text = "L"
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.6392, 0.8, 0.7373, 1)
+
+[node name="Lane3" type="ColorRect" parent="."]
+offset_left = 437
+offset_top = 0
+offset_right = 531
+offset_bottom = 504
+mouse_filter = 2
+color = Color(0.0941, 0.1373, 0.1412, 1)
+
+[node name="Key3" type="ColorRect" parent="."]
+offset_left = 437
+offset_top = 504
+offset_right = 531
+offset_bottom = 544
+mouse_filter = 2
+color = Color(0.1608, 0.2314, 0.2275, 1)
+
+[node name="Stripe3" type="ColorRect" parent="."]
+offset_left = 437
+offset_top = 504
+offset_right = 531
+offset_bottom = 507
+mouse_filter = 2
+color = Color(0.9412, 0.9176, 0.8235, 1)
+
+[node name="Head3" type="Label" parent="."]
+offset_left = 437
+offset_top = 505
+offset_right = 531
+offset_bottom = 543
+mouse_filter = 2
+text = ";"
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.9412, 0.9176, 0.8235, 1)
+
+[node name="Lane5" type="ColorRect" parent="."]
+offset_left = 533
+offset_top = 0
+offset_right = 607
+offset_bottom = 504
+mouse_filter = 2
+color = Color(0.1412, 0.2039, 0.1529, 1)
+
+[node name="Key5" type="ColorRect" parent="."]
+offset_left = 533
+offset_top = 504
+offset_right = 607
+offset_bottom = 544
+mouse_filter = 2
+color = Color(0.2039, 0.2824, 0.1961, 1)
+
+[node name="Stripe5" type="ColorRect" parent="."]
+offset_left = 533
+offset_top = 504
+offset_right = 607
+offset_bottom = 507
+mouse_filter = 2
+color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Head5" type="Label" parent="."]
+offset_left = 533
+offset_top = 505
+offset_right = 607
+offset_bottom = 543
+mouse_filter = 2
+text = "FX R"
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Window" type="Control" parent="."]
+offset_left = 0
+offset_top = 0
+offset_right = 680
+offset_bottom = 504
+clip_contents = true
+mouse_filter = 2
+
+[node name="Waveform" type="ColorRect" parent="Window"]
+visible = false
+material = SubResource("envelope")
+offset_left = 246
+offset_right = 434
+offset_bottom = 504
+mouse_filter = 2
+
+[node name="Grid" type="Control" parent="Window"]
+offset_left = 0
+offset_top = 0
+offset_right = 680
+offset_bottom = 504
+mouse_filter = 2
+
+[node name="Bars" type="Control" parent="Window"]
+offset_left = 0
+offset_top = 0
+offset_right = 680
+offset_bottom = 504
+mouse_filter = 2
+
+[node name="Ghost" parent="Window" instance=ExtResource("note")]
+offset_left = 150
+offset_top = 452
+offset_right = 242
+offset_bottom = 468
+visible = false
+modulate = Color(1, 1, 1, 0.43)
+
+[node name="Playhead" type="ColorRect" parent="Window"]
+offset_left = 66
+offset_top = 459
+offset_right = 614
+offset_bottom = 461
+mouse_filter = 2
+color = Color(0.8157, 0.9804, 0.4471, 0.88)
+
+[node name="Left" type="Polygon2D" parent="Window/Playhead"]
+position = Vector2(0, 1)
+polygon = PackedVector2Array(0, -6, 8, 0, 0, 6)
+color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Right" type="Polygon2D" parent="Window/Playhead"]
+position = Vector2(548, 1)
+polygon = PackedVector2Array(0, -6, -8, 0, 0, 6)
+color = Color(0.8157, 0.9804, 0.4471, 1)

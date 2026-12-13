@@ -3,7 +3,10 @@ extends RefCounted
 const AUDIO = ["ogg", "mp3", "wav"]
 const COVERS = ["png", "jpg", "jpeg", "webp", "svg"]
 const DEFAULT_COVER = preload("res://ui/record.svg")
+const DEFAULT_TINT = Color("618651")
 const SYMBOLS = "0123AB"
+const TICKS_PER_BAR = 192
+const DEFAULT_DIVISIONS = [8, 8, 8, 8]
 
 static func asset(dir: String, stem: String, extensions: Array) -> String:
 	for ext in extensions:
@@ -46,24 +49,150 @@ static func artwork(entry: Dictionary) -> Texture2D:
 		if not entry.texture: entry.texture = DEFAULT_COVER
 	return entry.texture
 
+static func cover_tint(texture: Texture2D) -> String:
+	if not texture or texture == DEFAULT_COVER: return ""
+	var pixels := texture.get_image()
+	if not pixels or pixels.is_empty(): return ""
+	if pixels.is_compressed() and pixels.decompress() != OK: return ""
+	pixels.resize(64, 64, Image.INTERPOLATE_NEAREST)
+	# Group similar hues together, with separate brightness bins for neutral covers.
+	var weights := PackedFloat32Array()
+	var sums := PackedVector3Array()
+	weights.resize(28)
+	sums.resize(28)
+	var best := 0
+	for y in 64:
+		for x in 64:
+			var c := pixels.get_pixel(x, y)
+			if c.a < 0.25: continue
+			var chroma := c.s * c.v
+			var bucket := roundi(c.h * 24.0) % 24 if chroma > 0.08 else 24 + mini(3, int(c.v * 4))
+			var weight := c.a * (0.08 + chroma)
+			weights[bucket] += weight
+			sums[bucket] += Vector3(c.r, c.g, c.b) * weight
+			if weights[bucket] > weights[best]: best = bucket
+	if weights[best] == 0: return ""
+	var rgb := sums[best] / weights[best]
+	var tint := Color(rgb.x, rgb.y, rgb.z)
+	# Keep a visible glow on dark covers and limit glare on pale ones.
+	tint.v = clampf(tint.v, 0.35, 0.85)
+	return tint.to_html(false)
+
+static func _fill_tint(entry: Dictionary, chart: Dictionary) -> bool:
+	if chart.get("tint") == null: chart.erase("tint")
+	if not chart.get("tint", "").strip_edges().is_empty() or entry.get("cover", "").is_empty():
+		return false
+	var hex := cover_tint(artwork(entry))
+	if hex.is_empty(): return false
+	chart.tint = hex
+	chart.auto_tint = hex
+	return true
+
+# Versioned filenames keep the previous cover valid until the chart is committed.
+static func _cover_dir(dir: String, id: String) -> String:
+	if not OS.has_feature("editor") and dir.begins_with("res://"):
+		return "user://edits".path_join(id)
+	return dir
+
+static func cover_path(dir: String, id: String, chart: Dictionary) -> String:
+	var name = chart.get("cover_file", "")
+	if name is String and name == name.get_file() and name.begins_with("cover_") and name.get_extension() in COVERS:
+		var path := _cover_dir(dir, id).path_join(name)
+		if FileAccess.file_exists(path) or ResourceLoader.exists(path): return path
+	return asset(dir, "cover", COVERS)
+
 static func pattern(chart: Dictionary, level: int) -> String:
 	return chart.charts[level].replace(" ", "")
 
 static func count(chart: Dictionary, level: int) -> int:
-	return pattern(chart, level).replace("-", "").length()
+	return pattern(chart, level).replace("-", "").replace("[", "").replace("]", "").length()
+
+static func divisions(chart: Dictionary, level: int) -> int:
+	return int(chart.get("divisions", DEFAULT_DIVISIONS)[level])
+
+static func decode(chart: Dictionary, level: int) -> Dictionary:
+	var notes := {}
+	if not _read_pattern(chart, level, notes):
+		return {}
+	return notes
+
+# A single symbol or a bracketed chord consumes one step. Each tick owns its lanes.
+static func _read_pattern(chart: Dictionary, level: int, notes: Dictionary) -> bool:
+	var line := pattern(chart, level)
+	var stride := TICKS_PER_BAR / divisions(chart, level)
+	var tick := 0
+	var in_chord := false
+	var lanes := []
+	for symbol in line:
+		match symbol:
+			"[":
+				if in_chord: return false
+				in_chord = true
+				continue
+			"]":
+				if not in_chord or lanes.size() < 2: return false
+				in_chord = false
+				lanes.sort()
+				notes[tick] = lanes
+				lanes = []
+			"-":
+				if in_chord: return false
+			_:
+				var lane := SYMBOLS.find(symbol)
+				if lane < 0 or (lane >= 4 and level != 3): return false
+				if in_chord:
+					if lane in lanes: return false
+					lanes.append(lane)
+					continue
+				notes[tick] = [lane]
+		tick += stride
+	return not in_chord
+
+# Choose the coarsest lossless grid that still includes the original eighths.
+static func encode(chart: Dictionary, level: int, notes: Dictionary):
+	var stride := TICKS_PER_BAR / 8
+	var last := -1
+	for tick in notes:
+		last = maxi(last, tick)
+		var remainder: int = tick
+		while remainder:
+			var next := stride % remainder
+			stride = remainder
+			remainder = next
+	var resolution := TICKS_PER_BAR / stride
+	var bars := PackedStringArray()
+	for start in range(0, last + 1, TICKS_PER_BAR):
+		var bar := ""
+		for tick in range(start, start + TICKS_PER_BAR, stride):
+			if not notes.has(tick):
+				bar += "-"
+				continue
+			var group := ""
+			for lane in notes[tick]:
+				group += SYMBOLS[lane]
+			bar += "[" + group + "]" if group.length() > 1 else group
+		bars.append(bar)
+	chart.charts[level] = " ".join(bars)
+	if resolution != 8 or chart.has("divisions"):
+		if not chart.has("divisions"):
+			chart.divisions = DEFAULT_DIVISIONS.duplicate()
+		chart.divisions[level] = resolution
 
 static func valid(chart) -> bool:
 	if not chart is Dictionary or not chart.get("title") is String or chart.title.strip_edges().is_empty(): return false
 	if typeof(chart.get("bpm")) not in [TYPE_INT,TYPE_FLOAT] or chart.bpm < 1 or chart.bpm > 999: return false
 	if not chart.get("charts") is Array or chart.charts.size() != 4: return false
 	if typeof(chart.get("offset_ms",0)) not in [TYPE_FLOAT,TYPE_INT] or chart.get("offset_ms",0) < 0: return false
-	if not chart.get("tint","") is String or not chart.get("genre","") is String: return false
+	if chart.get("tint") != null and not chart.tint is String: return false
+	if not chart.get("genre","") is String: return false
 	if typeof(chart.get("order",0)) not in [TYPE_INT,TYPE_FLOAT]: return false
+	var grids = chart.get("divisions", DEFAULT_DIVISIONS)
+	if not grids is Array or grids.size() != 4: return false
 	for i in 4:
+		var d = grids[i]
+		if typeof(d) not in [TYPE_INT, TYPE_FLOAT] or d < 1 or d > TICKS_PER_BAR or int(d) != d or TICKS_PER_BAR % int(d) != 0: return false
 		if not chart.charts[i] is String: return false
-		var allowed := "-0123 AB" if i == 3 else "-0123 "
-		for c in chart.charts[i]:
-			if not allowed.contains(c): return false
+		if not _read_pattern(chart, i, {}): return false
 	return true
 
 static func folders() -> PackedStringArray:
@@ -94,15 +223,22 @@ static func scan() -> Array:
 			push_warning("Skipping incomplete song: " + dir)
 			continue
 		var id := folder if root == "res://songs" else "user_" + folder
-		result.append({"id":id,"dir":dir,"audio":audio,"cover":asset(dir,"cover",COVERS),
-			"chart":chart,"hash":raw.sha256_text()})
+		var entry := {"id":id,"dir":dir,"audio":audio,"cover":cover_path(dir,id,chart),
+			"chart":chart,"hash":raw.sha256_text()}
+		if _fill_tint(entry, chart):
+			var persisted := save(entry, chart)
+			if persisted.has("error"):
+				push_warning("Could not save cover tint for " + id + ": " + persisted.error)
+			else:
+				entry.hash = persisted.hash
+		result.append(entry)
 	result.sort_custom(func(a,b):
 		var first = a.chart.get("order",1000000)
 		var second = b.chart.get("order",1000000)
 		return first < second if first != second else a.id.naturalnocasecmp_to(b.id) < 0)
 	return result
 
-static func save(entry: Dictionary, chart: Dictionary) -> Dictionary:
+static func save(entry: Dictionary, chart: Dictionary, replacement: String = "") -> Dictionary:
 	if not valid(chart): return {"error":"Check the title, BPM and chart data."}
 	var fresh := not entry.has("dir")
 	var dir: String = entry.get("dir","")
@@ -133,10 +269,30 @@ static func save(entry: Dictionary, chart: Dictionary) -> Dictionary:
 		var previous := path if FileAccess.file_exists(path) else dir.path_join("chart.json")
 		if FileAccess.get_file_as_string(previous).sha256_text() != entry.hash:
 			return {"error":"Chart changed on disk. Reopen the editor before saving."}
+	if not replacement.is_empty():
+		var folder := _cover_dir(dir, id)
+		var checksum := FileAccess.get_sha256(replacement)
+		if checksum.is_empty() or DirAccess.make_dir_recursive_absolute(folder) != OK:
+			return {"error":"Cannot access the new cover."}
+		var name := "cover_" + checksum.left(16) + "." + replacement.get_extension().to_lower()
+		var dest := folder.path_join(name)
+		if not FileAccess.file_exists(dest) or FileAccess.get_sha256(dest) != checksum:
+			if DirAccess.copy_absolute(replacement, dest) != OK or FileAccess.get_sha256(dest) != checksum:
+				return {"error":"Cannot copy the new cover."}
+		chart.cover_file = name
+		if chart.has("auto_tint") and chart.get("tint") == chart.auto_tint:
+			chart.erase("tint")
+		chart.erase("auto_tint")
+		_fill_tint({"cover":dest}, chart)
+	else:
+		_fill_tint(entry, chart)
+	var raw := JSON.stringify(chart, "  ", false) + "\n"
+	var digest := raw.sha256_text()
+	if not fresh and digest == entry.hash:
+		return {"id":id, "dir":dir, "hash":digest}
 	var temp := path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file == null: return {"error":"Cannot write the chart. Check folder permissions."}
-	var raw := JSON.stringify(chart, "  ", false) + "\n"
 	file.store_string(raw)
 	file.close()
 	if FileAccess.get_file_as_string(temp) != raw:
@@ -147,5 +303,5 @@ static func save(entry: Dictionary, chart: Dictionary) -> Dictionary:
 			return {"error":"Could not back up the previous chart."}
 	if DirAccess.rename_absolute(temp, path) != OK:
 		return {"error":"Cannot replace chart.json. Check folder permissions."}
-	return {"id":id}
+	return {"id":id, "dir":dir, "hash":digest}
 

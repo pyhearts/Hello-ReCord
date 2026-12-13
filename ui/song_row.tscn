@@ -53,7 +53,7 @@ clip_text = true
 text_overrun_behavior = 3
 offset_left = 154
 offset_top = 5
-offset_right = 464
+offset_right = 548
 offset_bottom = 48
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
@@ -69,7 +69,7 @@ clip_text = true
 text_overrun_behavior = 3
 offset_left = 156
 offset_top = 46
-offset_right = 449
+offset_right = 548
 offset_bottom = 71
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
@@ -77,35 +77,6 @@ theme_override_fonts/font = SubResource("body")
 theme_override_font_sizes/font_size = 14
 text = "FUTURE BASS"
 horizontal_alignment = 0
-vertical_alignment = 1
-
-
-[node name="Tempo" type="Label" parent="."]
-clip_text = true
-offset_left = 470
-offset_top = 9
-offset_right = 544
-offset_bottom = 45
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1.0000)
-theme_override_fonts/font = SubResource("bold")
-theme_override_font_sizes/font_size = 24
-text = "144"
-horizontal_alignment = 2
-vertical_alignment = 1
-
-
-[node name="BPM" type="Label" parent="."]
-offset_left = 470
-offset_top = 45
-offset_right = 544
-offset_bottom = 69
-mouse_filter = 2
-theme_override_colors/font_color = Color(0.6549, 0.7059, 0.6824, 1.0000)
-theme_override_fonts/font = SubResource("body")
-theme_override_font_sizes/font_size = 13
-text = "BPM"
-horizontal_alignment = 2
 vertical_alignment = 1
 
 

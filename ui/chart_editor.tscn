@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://ui/chart_editor.gd" id="script"]
-[ext_resource type="PackedScene" path="res://ui/beat_row.tscn" id="beat"]
+[ext_resource type="PackedScene" path="res://ui/chart_timeline.tscn" id="timeline"]
 
 [sub_resource type="StyleBoxFlat" id="button"]
 bg_color = Color(0.1882, 0.2627, 0.2706, 1)
@@ -38,7 +38,18 @@ corner_radius_top_right = 4
 corner_radius_bottom_left = 4
 corner_radius_bottom_right = 4
 
+[sub_resource type="StyleBoxFlat" id="active"]
+bg_color = Color(0.2353, 0.3137, 0.2157, 1)
+border_width_bottom = 2
+border_color = Color(0.8157, 0.9804, 0.4471, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_left = 4
+corner_radius_bottom_right = 4
+
 [sub_resource type="StyleBoxFlat" id="field"]
+content_margin_left = 12.0
+content_margin_right = 12.0
 bg_color = Color(0.0627, 0.1059, 0.1137, 1)
 corner_radius_top_left = 4
 corner_radius_top_right = 4
@@ -57,6 +68,9 @@ font_italic = true
 [sub_resource type="Theme" id="theme"]
 default_font = SubResource("body")
 default_font_size = 16
+OptionButton/styles/normal = SubResource("button")
+OptionButton/styles/hover = SubResource("hover")
+OptionButton/styles/pressed = SubResource("press")
 Button/styles/normal = SubResource("button")
 Button/styles/hover = SubResource("hover")
 Button/styles/pressed = SubResource("press")
@@ -75,510 +89,555 @@ offset_top = 0
 offset_right = 1280
 offset_bottom = 720
 mouse_filter = 2
-color = Color(0.0667, 0.1098, 0.1176, 1)
+color = Color(0.0627, 0.1059, 0.1098, 1)
+
+[node name="Header" type="ColorRect" parent="."]
+offset_left = 0
+offset_top = 0
+offset_right = 1280
+offset_bottom = 68
+mouse_filter = 2
+color = Color(0.098, 0.1608, 0.1647, 1)
+
+[node name="Back" type="Button" parent="."]
+offset_left = 32
+offset_top = 14
+offset_right = 116
+offset_bottom = 54
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Back"
 
 [node name="Heading" type="Label" parent="."]
-offset_left = 34
-offset_top = 12
-offset_right = 273
-offset_bottom = 67
+offset_left = 136
+offset_top = 10
+offset_right = 362
+offset_bottom = 58
+mouse_filter = 2
 text = "CHART EDITOR"
 vertical_alignment = 1
 horizontal_alignment = 0
 clip_text = true
-theme_override_font_sizes/font_size = 28
+theme_override_font_sizes/font_size = 25
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 theme_override_fonts/font = SubResource("bold")
 
 [node name="SongPicker" type="OptionButton" parent="."]
-offset_left = 286
-offset_top = 21
-offset_right = 626
-offset_bottom = 60
+offset_left = 435
+offset_top = 14
+offset_right = 845
+offset_bottom = 54
 fit_to_longest_item = false
 clip_text = true
 focus_mode = 0
+mouse_default_cursor_shape = 2
+alignment = 1
 
 [node name="NewSong" type="Button" parent="."]
-offset_left = 645
-offset_top = 21
-offset_right = 789
-offset_bottom = 60
+offset_left = 988
+offset_top = 14
+offset_right = 1116
+offset_bottom = 54
 focus_mode = 0
 mouse_default_cursor_shape = 2
-text = "+   New song"
-
-[node name="Back" type="Button" parent="."]
-offset_left = 937
-offset_top = 21
-offset_right = 1065
-offset_bottom = 60
-focus_mode = 0
-mouse_default_cursor_shape = 2
-text = "Back    Esc"
+text = "+  New song"
 
 [node name="Save" type="Button" parent="."]
-offset_left = 1081
-offset_top = 21
-offset_right = 1246
-offset_bottom = 60
+offset_left = 1126
+offset_top = 14
+offset_right = 1248
+offset_bottom = 54
 focus_mode = 0
 mouse_default_cursor_shape = 2
-text = "Save    Ctrl+S"
+text = "Save"
 theme_override_styles/normal = SubResource("primary")
 theme_override_styles/hover = SubResource("lit")
-theme_override_colors/font_color = Color(0.0667, 0.1098, 0.1176, 1)
-theme_override_colors/font_hover_color = Color(0.0667, 0.1098, 0.1176, 1)
-
-[node name="Rule" type="ColorRect" parent="."]
-offset_left = 34
-offset_top = 78
-offset_right = 1246
-offset_bottom = 79
-mouse_filter = 2
-color = Color(0.2078, 0.2745, 0.2588, 1)
+theme_override_colors/font_color = Color(0.0784, 0.1255, 0.1216, 1)
+theme_override_colors/font_hover_color = Color(0.0784, 0.1255, 0.1216, 1)
 
 [node name="Inspector" type="ColorRect" parent="."]
-offset_left = 34
-offset_top = 98
-offset_right = 370
-offset_bottom = 626
+offset_left = 32
+offset_top = 84
+offset_right = 292
+offset_bottom = 628
 mouse_filter = 2
-color = Color(0.0980, 0.1608, 0.1647, 1)
+color = Color(0.098, 0.1608, 0.1647, 1)
 
 [node name="Artwork" type="TextureRect" parent="."]
-offset_left = 54
-offset_top = 119
-offset_right = 156
-offset_bottom = 221
+offset_left = 52
+offset_top = 104
+offset_right = 272
+offset_bottom = 272
 expand_mode = 1
 stretch_mode = 5
 
 [node name="Audio" type="Button" parent="."]
-offset_left = 171
-offset_top = 119
-offset_right = 350
-offset_bottom = 161
+offset_left = 52
+offset_top = 284
+offset_right = 157
+offset_bottom = 324
 focus_mode = 0
 mouse_default_cursor_shape = 2
-text = "Choose audio"
+text = "Audio"
 
 [node name="Cover" type="Button" parent="."]
-offset_left = 171
-offset_top = 177
-offset_right = 350
-offset_bottom = 219
+offset_left = 167
+offset_top = 284
+offset_right = 272
+offset_bottom = 324
 focus_mode = 0
 mouse_default_cursor_shape = 2
-text = "Choose cover"
+text = "Cover"
 
 [node name="Filename" type="Label" parent="."]
-offset_left = 54
-offset_top = 229
-offset_right = 350
-offset_bottom = 257
+offset_left = 52
+offset_top = 330
+offset_right = 272
+offset_bottom = 358
+mouse_filter = 2
 text = "OGG  /  MP3  /  WAV"
 vertical_alignment = 1
-horizontal_alignment = 0
+horizontal_alignment = 1
 clip_text = true
-theme_override_font_sizes/font_size = 14
-theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.6549, 0.7176, 0.6902, 1)
 
 [node name="SongTitleLabel" type="Label" parent="."]
-offset_left = 54
-offset_top = 268
-offset_right = 350
-offset_bottom = 291
+offset_left = 52
+offset_top = 357
+offset_right = 272
+offset_bottom = 378
+mouse_filter = 2
 text = "TITLE"
 vertical_alignment = 1
 horizontal_alignment = 0
 clip_text = true
-theme_override_font_sizes/font_size = 14
-theme_override_colors/font_color = Color(0.6471, 0.7294, 0.6980, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.6118, 0.7059, 0.6824, 1)
 
 [node name="SongTitle" type="LineEdit" parent="."]
-offset_left = 54
-offset_top = 297
-offset_right = 350
-offset_bottom = 336
+offset_left = 52
+offset_top = 383
+offset_right = 272
+offset_bottom = 421
 max_length = 64
-alignment = 1
 select_all_on_focus = true
 
 [node name="GenreLabel" type="Label" parent="."]
-offset_left = 54
-offset_top = 349
-offset_right = 350
-offset_bottom = 372
+offset_left = 52
+offset_top = 425
+offset_right = 272
+offset_bottom = 446
+mouse_filter = 2
 text = "GENRE"
 vertical_alignment = 1
 horizontal_alignment = 0
 clip_text = true
-theme_override_font_sizes/font_size = 14
-theme_override_colors/font_color = Color(0.6471, 0.7294, 0.6980, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.6118, 0.7059, 0.6824, 1)
 
 [node name="Genre" type="LineEdit" parent="."]
-offset_left = 54
-offset_top = 378
-offset_right = 350
-offset_bottom = 417
+offset_left = 52
+offset_top = 451
+offset_right = 272
+offset_bottom = 489
 max_length = 32
-alignment = 1
 select_all_on_focus = true
 
 [node name="BpmLabel" type="Label" parent="."]
-offset_left = 54
-offset_top = 430
-offset_right = 178
-offset_bottom = 453
+offset_left = 52
+offset_top = 493
+offset_right = 142
+offset_bottom = 514
+mouse_filter = 2
 text = "BPM"
 vertical_alignment = 1
 horizontal_alignment = 0
 clip_text = true
-theme_override_font_sizes/font_size = 14
-theme_override_colors/font_color = Color(0.6471, 0.7294, 0.6980, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.6118, 0.7059, 0.6824, 1)
 
 [node name="Bpm" type="LineEdit" parent="."]
-offset_left = 54
-offset_top = 459
-offset_right = 178
-offset_bottom = 498
+offset_left = 52
+offset_top = 519
+offset_right = 142
+offset_bottom = 557
 max_length = 7
-alignment = 1
 select_all_on_focus = true
 
 [node name="OffsetLabel" type="Label" parent="."]
-offset_left = 195
-offset_top = 430
-offset_right = 350
-offset_bottom = 453
-text = "OFFSET  /  ms"
+offset_left = 152
+offset_top = 493
+offset_right = 272
+offset_bottom = 514
+mouse_filter = 2
+text = "OFFSET  (ms)"
 vertical_alignment = 1
 horizontal_alignment = 0
 clip_text = true
-theme_override_font_sizes/font_size = 14
-theme_override_colors/font_color = Color(0.6471, 0.7294, 0.6980, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.6118, 0.7059, 0.6824, 1)
 
 [node name="Offset" type="LineEdit" parent="."]
-offset_left = 195
-offset_top = 459
-offset_right = 350
-offset_bottom = 498
+offset_left = 152
+offset_top = 519
+offset_right = 272
+offset_bottom = 557
 max_length = 8
-alignment = 1
 select_all_on_focus = true
 
-[node name="Total" type="Label" parent="."]
-offset_left = 54
-offset_top = 504
-offset_right = 350
-offset_bottom = 536
-text = "0 NOTES"
+[node name="AutoOffset" type="Button" parent="."]
+offset_left = 52
+offset_top = 570
+offset_right = 272
+offset_bottom = 609
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Auto offset"
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Timeline" parent="." instance=ExtResource("timeline")]
+offset_left = 300
+offset_top = 84
+offset_right = 980
+offset_bottom = 628
+
+
+[node name="Tools" type="ColorRect" parent="."]
+offset_left = 988
+offset_top = 84
+offset_right = 1248
+offset_bottom = 628
+mouse_filter = 2
+color = Color(0.098, 0.1608, 0.1647, 1)
+
+[node name="Difficulty" type="Label" parent="."]
+offset_left = 1008
+offset_top = 100
+offset_right = 1228
+offset_bottom = 126
+mouse_filter = 2
+text = "DIFFICULTY"
 vertical_alignment = 1
 horizontal_alignment = 0
 clip_text = true
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
-
-[node name="Undo" type="Button" parent="."]
-offset_left = 54
-offset_top = 552
-offset_right = 196
-offset_bottom = 596
-focus_mode = 0
-mouse_default_cursor_shape = 2
-text = "Undo    Ctrl+Z"
-
-[node name="Redo" type="Button" parent="."]
-offset_left = 208
-offset_top = 552
-offset_right = 350
-offset_bottom = 596
-focus_mode = 0
-mouse_default_cursor_shape = 2
-text = "Redo    Ctrl+Y"
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.6118, 0.7059, 0.6824, 1)
 
 [node name="Level0" type="Button" parent="."]
-offset_left = 394
-offset_top = 98
-offset_right = 529
-offset_bottom = 138
+offset_left = 1008
+offset_top = 136
+offset_right = 1114
+offset_bottom = 176
 focus_mode = 0
 mouse_default_cursor_shape = 2
 text = "NORMAL"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
 
 [node name="Level1" type="Button" parent="."]
-offset_left = 539
-offset_top = 98
-offset_right = 674
-offset_bottom = 138
+offset_left = 1122
+offset_top = 136
+offset_right = 1228
+offset_bottom = 176
 focus_mode = 0
 mouse_default_cursor_shape = 2
 text = "HARD"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
 
 [node name="Level2" type="Button" parent="."]
-offset_left = 684
-offset_top = 98
-offset_right = 819
-offset_bottom = 138
+offset_left = 1008
+offset_top = 184
+offset_right = 1114
+offset_bottom = 224
 focus_mode = 0
 mouse_default_cursor_shape = 2
 text = "MAXIMUM"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
 
 [node name="Level3" type="Button" parent="."]
-offset_left = 829
-offset_top = 98
-offset_right = 964
-offset_bottom = 138
+offset_left = 1122
+offset_top = 184
+offset_right = 1228
+offset_bottom = 224
 focus_mode = 0
 mouse_default_cursor_shape = 2
 text = "SC + FX"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
 
-[node name="Prev" type="Button" parent="."]
-offset_left = 995
-offset_top = 98
-offset_right = 1040
-offset_bottom = 138
-focus_mode = 0
-mouse_default_cursor_shape = 2
-text = "<"
-
-[node name="Page" type="Label" parent="."]
-offset_left = 1040
-offset_top = 98
-offset_right = 1200
-offset_bottom = 138
-text = "01 / 16"
-vertical_alignment = 1
-horizontal_alignment = 1
-clip_text = true
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1)
-
-[node name="Next" type="Button" parent="."]
-offset_left = 1201
-offset_top = 98
-offset_right = 1246
-offset_bottom = 138
-focus_mode = 0
-mouse_default_cursor_shape = 2
-text = ">"
-
-[node name="Board" type="ColorRect" parent="."]
-offset_left = 394
-offset_top = 150
-offset_right = 1246
-offset_bottom = 596
+[node name="Rule" type="ColorRect" parent="."]
+offset_left = 1008
+offset_top = 246
+offset_right = 1228
+offset_bottom = 247
 mouse_filter = 2
-color = Color(0.0980, 0.1608, 0.1647, 1)
+color = Color(0.2, 0.2824, 0.2863, 1)
 
-[node name="Head0" type="Label" parent="."]
-offset_left = 394
-offset_top = 151
-offset_right = 502
-offset_bottom = 191
-text = "BEAT"
-vertical_alignment = 1
-horizontal_alignment = 1
-clip_text = true
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1)
-
-[node name="Head1" type="Label" parent="."]
-offset_left = 502
-offset_top = 151
-offset_right = 626
-offset_bottom = 191
-text = "S"
-vertical_alignment = 1
-horizontal_alignment = 1
-clip_text = true
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1)
-
-[node name="Head2" type="Label" parent="."]
-offset_left = 626
-offset_top = 151
-offset_right = 750
-offset_bottom = 191
-text = "D"
-vertical_alignment = 1
-horizontal_alignment = 1
-clip_text = true
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1)
-
-[node name="Head3" type="Label" parent="."]
-offset_left = 750
-offset_top = 151
-offset_right = 874
-offset_bottom = 191
-text = "L"
-vertical_alignment = 1
-horizontal_alignment = 1
-clip_text = true
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1)
-
-[node name="Head4" type="Label" parent="."]
-offset_left = 874
-offset_top = 151
-offset_right = 998
-offset_bottom = 191
-text = ";"
-vertical_alignment = 1
-horizontal_alignment = 1
-clip_text = true
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1)
-
-[node name="Head5" type="Label" parent="."]
-offset_left = 998
-offset_top = 151
-offset_right = 1122
-offset_bottom = 191
-text = "FX   SPACE"
-vertical_alignment = 1
-horizontal_alignment = 1
-clip_text = true
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
-
-[node name="Head6" type="Label" parent="."]
-offset_left = 1122
-offset_top = 151
-offset_right = 1246
-offset_bottom = 191
-text = "FX   ALT"
-vertical_alignment = 1
-horizontal_alignment = 1
-clip_text = true
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
-
-[node name="Rows" type="Control" parent="."]
-offset_left = 394
-offset_top = 191
-offset_right = 1246
-offset_bottom = 591
-
-
-[node name="Row0" parent="Rows" instance=ExtResource("beat")]
-offset_top = 0
-offset_bottom = 25
-
-[node name="Row1" parent="Rows" instance=ExtResource("beat")]
-offset_top = 25
-offset_bottom = 50
-
-[node name="Row2" parent="Rows" instance=ExtResource("beat")]
-offset_top = 50
-offset_bottom = 75
-
-[node name="Row3" parent="Rows" instance=ExtResource("beat")]
-offset_top = 75
-offset_bottom = 100
-
-[node name="Row4" parent="Rows" instance=ExtResource("beat")]
-offset_top = 100
-offset_bottom = 125
-
-[node name="Row5" parent="Rows" instance=ExtResource("beat")]
-offset_top = 125
-offset_bottom = 150
-
-[node name="Row6" parent="Rows" instance=ExtResource("beat")]
-offset_top = 150
-offset_bottom = 175
-
-[node name="Row7" parent="Rows" instance=ExtResource("beat")]
-offset_top = 175
-offset_bottom = 200
-
-[node name="Row8" parent="Rows" instance=ExtResource("beat")]
-offset_top = 200
-offset_bottom = 225
-
-[node name="Row9" parent="Rows" instance=ExtResource("beat")]
-offset_top = 225
-offset_bottom = 250
-
-[node name="Row10" parent="Rows" instance=ExtResource("beat")]
-offset_top = 250
-offset_bottom = 275
-
-[node name="Row11" parent="Rows" instance=ExtResource("beat")]
-offset_top = 275
-offset_bottom = 300
-
-[node name="Row12" parent="Rows" instance=ExtResource("beat")]
-offset_top = 300
-offset_bottom = 325
-
-[node name="Row13" parent="Rows" instance=ExtResource("beat")]
-offset_top = 325
-offset_bottom = 350
-
-[node name="Row14" parent="Rows" instance=ExtResource("beat")]
-offset_top = 350
-offset_bottom = 375
-
-[node name="Row15" parent="Rows" instance=ExtResource("beat")]
-offset_top = 375
-offset_bottom = 400
-
-[node name="Playhead" type="ColorRect" parent="."]
-offset_left = 394
-offset_top = 191
-offset_right = 1246
-offset_bottom = 193
+[node name="GridLabel" type="Label" parent="."]
+offset_left = 1008
+offset_top = 262
+offset_right = 1228
+offset_bottom = 286
 mouse_filter = 2
-color = Color(0.8157, 0.9804, 0.4471, 1)
-
-[node name="Hint" type="Label" parent="."]
-offset_left = 394
-offset_top = 597
-offset_right = 1249
-offset_bottom = 635
-text = ""
+text = "SNAP"
 vertical_alignment = 1
 horizontal_alignment = 0
 clip_text = true
-theme_override_font_sizes/font_size = 14
-theme_override_colors/font_color = Color(0.6471, 0.7294, 0.6980, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.6118, 0.7059, 0.6824, 1)
 
-[node name="Play" type="Button" parent="."]
-offset_left = 34
-offset_top = 648
-offset_right = 201
-offset_bottom = 692
+[node name="Grid4" type="Button" parent="."]
+offset_left = 1008
+offset_top = 296
+offset_right = 1114
+offset_bottom = 336
 focus_mode = 0
 mouse_default_cursor_shape = 2
-text = "Play   Space"
+text = "1/4"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Grid8" type="Button" parent="."]
+offset_left = 1122
+offset_top = 296
+offset_right = 1228
+offset_bottom = 336
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "1/8"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Grid12" type="Button" parent="."]
+offset_left = 1008
+offset_top = 344
+offset_right = 1114
+offset_bottom = 384
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "1/12"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Grid16" type="Button" parent="."]
+offset_left = 1122
+offset_top = 344
+offset_right = 1228
+offset_bottom = 384
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "1/16"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Grid24" type="Button" parent="."]
+offset_left = 1008
+offset_top = 392
+offset_right = 1114
+offset_bottom = 432
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "1/24"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Grid32" type="Button" parent="."]
+offset_left = 1122
+offset_top = 392
+offset_right = 1228
+offset_bottom = 432
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "1/32"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Grid48" type="Button" parent="."]
+offset_left = 1008
+offset_top = 440
+offset_right = 1114
+offset_bottom = 480
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "1/48"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Grid64" type="Button" parent="."]
+offset_left = 1122
+offset_top = 440
+offset_right = 1228
+offset_bottom = 480
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "1/64"
+toggle_mode = true
+theme_override_font_sizes/font_size = 15
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Rule2" type="ColorRect" parent="."]
+offset_left = 1008
+offset_top = 502
+offset_right = 1228
+offset_bottom = 503
+mouse_filter = 2
+color = Color(0.2, 0.2824, 0.2863, 1)
+
+[node name="NoteCount" type="Label" parent="."]
+offset_left = 1008
+offset_top = 511
+offset_right = 1093
+offset_bottom = 551
+mouse_filter = 2
+text = "NOTES"
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.6118, 0.7059, 0.6824, 1)
+
+[node name="Total" type="Label" parent="."]
+offset_left = 1093
+offset_top = 511
+offset_right = 1228
+offset_bottom = 551
+mouse_filter = 2
+text = "0"
+vertical_alignment = 1
+horizontal_alignment = 2
+clip_text = true
+theme_override_font_sizes/font_size = 23
+theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
+theme_override_fonts/font = SubResource("bold")
+
+[node name="Undo" type="Button" parent="."]
+offset_left = 1008
+offset_top = 561
+offset_right = 1114
+offset_bottom = 601
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Undo"
+
+[node name="Redo" type="Button" parent="."]
+offset_left = 1122
+offset_top = 561
+offset_right = 1228
+offset_bottom = 601
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Redo"
+
+[node name="Transport" type="ColorRect" parent="."]
+offset_left = 0
+offset_top = 644
+offset_right = 1280
+offset_bottom = 720
+mouse_filter = 2
+color = Color(0.098, 0.1608, 0.1647, 1)
+
+[node name="Play" type="Button" parent="."]
+offset_left = 32
+offset_top = 661
+offset_right = 157
+offset_bottom = 703
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Play"
 theme_override_styles/normal = SubResource("primary")
 theme_override_styles/hover = SubResource("lit")
-theme_override_colors/font_color = Color(0.0667, 0.1098, 0.1176, 1)
-theme_override_colors/font_hover_color = Color(0.0667, 0.1098, 0.1176, 1)
+theme_override_colors/font_color = Color(0.0784, 0.1255, 0.1216, 1)
+theme_override_colors/font_hover_color = Color(0.0784, 0.1255, 0.1216, 1)
 
 [node name="Time" type="Label" parent="."]
-offset_left = 214
-offset_top = 648
-offset_right = 363
-offset_bottom = 692
-text = "0:00 / 0:00"
+offset_left = 174
+offset_top = 661
+offset_right = 292
+offset_bottom = 703
+mouse_filter = 2
+text = "0:00.00"
 vertical_alignment = 1
 horizontal_alignment = 1
 clip_text = true
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1)
+theme_override_font_sizes/font_size = 19
+theme_override_colors/font_color = Color(0.9412, 0.9176, 0.8235, 1)
 
 [node name="Seek" type="HSlider" parent="."]
-offset_left = 395
-offset_top = 648
-offset_right = 1246
-offset_bottom = 692
+offset_left = 312
+offset_top = 661
+offset_right = 1070
+offset_bottom = 703
 step = 0.001
 focus_mode = 0
+scrollable = false
+
+[node name="Duration" type="Label" parent="."]
+offset_left = 1090
+offset_top = 661
+offset_right = 1248
+offset_bottom = 703
+mouse_filter = 2
+text = "0:00.00"
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.7059, 0.7804, 0.749, 1)
+
+[node name="Autosave" type="Timer" parent="."]
+wait_time = 2.0
+one_shot = true
 
 [node name="AudioPlayer" type="AudioStreamPlayer" parent="."]
 volume_db = -5.0
@@ -587,6 +646,7 @@ volume_db = -5.0
 size = Vector2i(820, 540)
 access = 2
 file_mode = 0
+use_native_dialog = true
 
 [node name="Discard" type="ConfirmationDialog" parent="."]
 title = "Unsaved changes"
