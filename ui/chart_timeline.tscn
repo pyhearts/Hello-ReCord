@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://ui/chart_timeline.gd" id="timeline"]
 [ext_resource type="PackedScene" path="res://ui/note.tscn" id="note"]
+[ext_resource type="PackedScene" path="res://ui/hold_body.tscn" id="hold"]
 [ext_resource type="Shader" path="res://ui/waveform.gdshader" id="wave"]
 
 [sub_resource type="ShaderMaterial" id="envelope"]
@@ -266,12 +267,18 @@ offset_right = 680
 offset_bottom = 504
 mouse_filter = 2
 
+[node name="Holds" type="Control" parent="Window"]
+mouse_filter = 2
+
 [node name="Bars" type="Control" parent="Window"]
 offset_left = 0
 offset_top = 0
 offset_right = 680
 offset_bottom = 504
 mouse_filter = 2
+
+[node name="DragBody" parent="Window" instance=ExtResource("hold")]
+visible = false
 
 [node name="Ghost" parent="Window" instance=ExtResource("note")]
 offset_left = 150

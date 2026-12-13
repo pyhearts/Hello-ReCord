@@ -1,0 +1,196 @@
+# Run with godot --headless --script res://tests/chart_editor_test.gd
+extends SceneTree
+
+const Store = preload("res://song_store.gd")
+var failures := 0
+
+func _initialize():
+	_run.call_deferred()
+
+func check(ok: bool, message: String):
+	if not ok:
+		failures += 1
+		push_error(message)
+
+func key(editor, code: Key, down := true):
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.pressed = down
+	editor._input(event)
+
+func mouse(timeline, tick: int, lane: int, down: bool, button := MOUSE_BUTTON_LEFT):
+	var event := InputEventMouseButton.new()
+	event.position = Vector2(timeline.lanes[lane].get_rect().get_center().x, timeline._y(tick))
+	event.pressed = down
+	event.button_index = button
+	timeline._gui_input(event)
+
+func _run():
+	for dir in Store.folders():
+		if not dir.begins_with("res://"): continue
+		var old = JSON.parse_string(FileAccess.get_file_as_string(dir.path_join("chart.json")))
+		check(Store.valid(old), "Existing chart " + dir)
+		for i in 4:
+			var copy: Dictionary = old.duplicate(true)
+			Store.encode(copy, i, Store.decode(old, i))
+			check(Store.decode(old, i) == Store.decode(copy, i), "Grid round trip " + dir)
+	var chart := {"title":"Test", "bpm":120, "offset_ms":250, "charts":["","","",""]}
+	var dir := "user://editor_test_" + str(Time.get_ticks_usec())
+	DirAccess.make_dir_recursive_absolute(dir)
+	var raw := JSON.stringify(chart)
+	var file := FileAccess.open(dir + "/chart.json", FileAccess.WRITE)
+	file.store_string(raw)
+	file.close()
+	var entry := {"id":dir.get_file(), "dir":dir, "chart":chart, "hash":raw.sha256_text(),
+		"audio":"res://songs/cedar/song.ogg", "cover":""}
+	var editor = preload("res://ui/chart_editor.tscn").instantiate()
+	root.add_child(editor)
+	editor.open([entry], 0, 3)
+	var timeline = editor.timeline
+	var help = editor.get_node("Help")
+	var shortcuts = editor.get_node("Shortcuts")
+	check(not shortcuts.visible, "Shortcut sheet starts hidden")
+	help.button_pressed = true
+	key(editor, KEY_S)
+	key(editor, KEY_UP)
+	check(shortcuts.visible and editor.patterns[3].is_empty() and not editor.scrolling, "Help blocks editing")
+	key(editor, KEY_ESCAPE)
+	check(editor.visible and not shortcuts.visible and not help.button_pressed, "Escape closes only help")
+	# Let the first audio mix and the initial resource load finish before timing input.
+	await process_frame
+	await process_frame
+	key(editor, KEY_UP)
+	key(editor, KEY_UP, false)
+	check(editor.audition.playing and not editor.player.playing, "Independent step audition")
+	var position: float = editor.audition.get_playback_position()
+	check(absf(position - 0.50) < 0.04, "Audition starts at target")
+	await create_timer(0.14).timeout
+	check(absf(editor.play_time - 0.50) < 0.002, "Offset and BPM step")
+	check(editor.audition.get_playback_position() > position, "Audition advances independently")
+	await create_timer(0.18).timeout
+	check(not editor.audition.playing, "Short audition ends")
+	key(editor, KEY_DOWN)
+	key(editor, KEY_DOWN, false)
+	key(editor, KEY_BRACKETLEFT)
+	key(editor, KEY_RIGHT)
+	key(editor, KEY_BRACKETRIGHT)
+	check(editor.loop_a == 0.25 and editor.loop_b == 2.25, "Loop endpoints")
+	editor.toggle_play()
+	check(editor.player.playing and editor.play_time == 0.25, "Play starts at A")
+	editor.seek(2.24)
+	await create_timer(0.16).timeout
+	check(editor.player.playing and editor.play_time < 1, "Wrap at B")
+	editor.toggle_play()
+	editor._clear_loop()
+	editor._change_rate()
+	editor._change_rate()
+	check(editor.player.pitch_scale == 0.5, "Half speed preview")
+	editor._change_rate()
+	editor.seek(0.25)
+	editor.get_node("Scrub").button_pressed = false
+	key(editor, KEY_UP)
+	await create_timer(0.38).timeout
+	key(editor, KEY_UP, false)
+	check(editor.destination >= 48 and not editor.audition.playing, "Held arrow and scrub mute")
+	editor.seek(0.25)
+	mouse(timeline, 0, 0, true)
+	mouse(timeline, 96, 0, false)
+	check(timeline.tail_at(0, 0) == 96, "Drag hold")
+	mouse(timeline, 96, 0, true)
+	mouse(timeline, 144, 0, false)
+	check(timeline.tail_at(0, 0) == 144, "Resize tail")
+	editor.undo()
+	check(timeline.tail_at(0, 0) == 96, "Undo resize")
+	editor.redo()
+	mouse(timeline, 216, 0, true)
+	mouse(timeline, 0, 0, false)
+	check(timeline.tail_at(0, 0) == 144, "Reverse drag cannot overwrite a note")
+	editor.edit_cell(72, 0, 72)
+	editor.edit_cell(144, 0, 168)
+	check(editor.patterns[3].size() == 1, "Reject overlap and shared end")
+	key(editor, KEY_D)
+	mouse(timeline, 96, 4, true)
+	mouse(timeline, 0, 4, false)
+	check(editor.patterns[3][0] == [0,1,4], "Chord and reverse drag")
+	mouse(timeline, 72, 0, true, MOUSE_BUTTON_RIGHT)
+	check(editor.patterns[3][0] == [1,4], "Remove only one hold by body")
+	editor.undo()
+	editor.set_level(0)
+	key(editor, KEY_J)
+	check(editor.patterns[0].is_empty(), "FX restricted to SC")
+	editor.edit_cell(8, 1, 11)
+	editor.set_level(3)
+	editor.edit_cell(192, 2, 768)
+	timeline.display(400)
+	check(timeline.get_node("Window/Holds").get_child(0).visible, "Hold spanning viewport")
+	editor.save()
+	check(editor.saved, "Save valid notes")
+	var saved = JSON.parse_string(FileAccess.get_file_as_string(dir + "/chart.json"))
+	check(Store.valid(saved) and Store.count(saved, 3) == 4, "Saved chart counts")
+	check(Store.holds(saved, 0) == {Vector2i(8,1):11}, "Mixed grid precision")
+	for invalid in [[[0,0,0]], [[12,1,36]], [[0,0,12],[0,0,24]], [[0,0,1.5]]]:
+		var broken: Dictionary = saved.duplicate(true)
+		broken.holds[3] = invalid
+		check(not Store.valid(broken), "Reject malformed tails")
+	var overlap: Dictionary = saved.duplicate(true)
+	overlap.charts[3] = "0-0"
+	overlap.holds[3] = [[0,0,48]]
+	check(not Store.valid(overlap), "Reject occupied endpoints")
+	editor._load_song(0)
+	check(editor.endings[3].size() == 3, "Reload saved holds")
+	editor.edit_cell(0, 0, 120)
+	editor.save()
+	check(Store.holds(entry.chart, 3)[Vector2i(0,0)] == 120, "Save tail-only edit")
+	editor.edit_cell(0, 0, timeline.limit - 1)
+	editor.get_node("Bpm").text = "60"
+	editor.save(true)
+	check(editor.save_status == "Save !", "Reject tail past audio")
+	editor._close()
+	editor.queue_free()
+	DirAccess.remove_absolute(dir + "/chart.json")
+	DirAccess.remove_absolute(dir)
+	DirAccess.remove_absolute("user://backups/" + entry.id + ".json")
+	await process_frame
+	await test_play(saved)
+	print("Chart editor test failures: ", failures)
+	quit(1 if failures else 0)
+
+func test_play(chart: Dictionary):
+	var game = preload("res://main.tscn").instantiate()
+	root.add_child(game)
+	game.set_process(false)
+	game._stop_analysis()
+	game.data = chart
+	game.level = 3
+	game.start()
+	game.lead_in = 1.0
+	game.clock = 0.25
+	for i in 3:
+		game.spawn(game.notes[i])
+		game.cursor += 1
+	game.set_lane(0, true)
+	game.set_lane(1, true)
+	game.set_lane(4, true)
+	check(game.active.size() == 2 and game.counts[0] == 1, "Tap scores, holds remain active")
+	game.clock = 0.5
+	game.set_lane(4, false)
+	check(game.counts[4] == 1, "Early release")
+	game.pause_game()
+	game.resume_game()
+	game.set_lane(0, true)
+	game.clock = 1.75
+	game.set_lane(0, false)
+	check(game.counts[0] == 2 and game.active.is_empty(), "Resume and complete hold")
+	game.spawn(game.notes[3])
+	game.cursor += 1
+	game.clock = game.notes[3].time
+	game.set_lane(2, true)
+	game.lead_in = 0
+	game.music.play()
+	game.clock = game.notes[3].end
+	game._process(0.016)
+	check(game.counts[0] == 3 and game.score() == 750000, "Automatic completion and score")
+	check(game.timing.history.size() == 4, "One timing record per note")
+	game.music.stop()
+	game.queue_free()
+	await create_timer(0.15).timeout

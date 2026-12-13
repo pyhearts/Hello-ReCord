@@ -116,6 +116,47 @@ static func decode(chart: Dictionary, level: int) -> Dictionary:
 		return {}
 	return notes
 
+# Long notes keep a normal head in charts. Tails use absolute ticks so changing
+# the storage grid or mixing triplets and straight notes never rounds them.
+static func holds(chart: Dictionary, level: int) -> Dictionary:
+	var result := {}
+	if chart.has("holds"):
+		for item in chart.holds[level]:
+			result[Vector2i(item[0], item[1])] = int(item[2])
+	return result
+
+static func encode_holds(chart: Dictionary, level: int, tails: Dictionary):
+	if not chart.has("holds"):
+		if tails.is_empty(): return
+		chart.holds = [[], [], [], []]
+	var items := []
+	for key in tails:
+		items.append([key.x, key.y, tails[key]])
+	items.sort_custom(func(a,b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	chart.holds[level] = items
+	if chart.holds.all(func(group): return group.is_empty()):
+		chart.erase("holds")
+
+static func _valid_holds(items, notes: Dictionary) -> bool:
+	if not items is Array: return false
+	if items.is_empty(): return true
+	var tails := {}
+	for item in items:
+		if not item is Array or item.size() != 3: return false
+		for value in item:
+			if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or value < 0 or value > 2147483647 or int(value) != value:
+				return false
+		var key := Vector2i(item[0], item[1])
+		if tails.has(key) or item[2] <= key.x or key.y not in notes.get(key.x, []): return false
+		tails[key] = int(item[2])
+	# _read_pattern inserts rows in chronological order.
+	var occupied := [-1,-1,-1,-1,-1,-1]
+	for tick in notes:
+		for lane in notes[tick]:
+			if tick <= occupied[lane]: return false
+			occupied[lane] = tails.get(Vector2i(tick,lane), tick)
+	return true
+
 # A single symbol or a bracketed chord consumes one step. Each tick owns its lanes.
 static func _read_pattern(chart: Dictionary, level: int, notes: Dictionary) -> bool:
 	var line := pattern(chart, level)
@@ -188,11 +229,14 @@ static func valid(chart) -> bool:
 	if typeof(chart.get("order",0)) not in [TYPE_INT,TYPE_FLOAT]: return false
 	var grids = chart.get("divisions", DEFAULT_DIVISIONS)
 	if not grids is Array or grids.size() != 4: return false
+	if chart.has("holds") and (not chart.holds is Array or chart.holds.size() != 4): return false
 	for i in 4:
 		var d = grids[i]
 		if typeof(d) not in [TYPE_INT, TYPE_FLOAT] or d < 1 or d > TICKS_PER_BAR or int(d) != d or TICKS_PER_BAR % int(d) != 0: return false
 		if not chart.charts[i] is String: return false
-		if not _read_pattern(chart, i, {}): return false
+		var notes := {}
+		if not _read_pattern(chart, i, notes): return false
+		if chart.has("holds") and not _valid_holds(chart.holds[i], notes): return false
 	return true
 
 static func folders() -> PackedStringArray:

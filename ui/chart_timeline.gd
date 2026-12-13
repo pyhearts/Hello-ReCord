@@ -1,6 +1,6 @@
 extends Control
 
-signal edited(tick: int, lane: int, erase: bool)
+signal edited(tick: int, lane: int, tail: int)
 signal seek_tick(tick: int)
 
 const Store = preload("res://song_store.gd")
@@ -9,12 +9,20 @@ const Analysis = preload("res://ui/audio_analysis.gd")
 const BAR = Store.TICKS_PER_BAR
 const QUARTER = BAR / 4
 const ROW = preload("res://ui/beat_row.tscn")
+const HOLD = preload("res://ui/hold_body.tscn")
 const NOTE = preload("res://ui/note.tscn")
 const COLORS = [Color("f0ead2"), Color("a3ccbc"), Color("a3ccbc"), Color("f0ead2"), Color("d0fa72"), Color("d0fa72")]
 
 @onready var lanes := [$Lane0, $Lane1, $Lane2, $Lane3, $Lane4, $Lane5]
 @onready var baseline: float = $Window/Playhead.position.y + 1
 var notes: Dictionary
+var tails: Dictionary
+var heads := [[], [], [], [], [], []]
+var drag_lane := -1
+var anchor_tick := -1
+var press_pos := Vector2.ZERO
+var dragging := false
+var resizing_body: Control
 var fx := false
 var stride := BAR / 8
 var scale_y := 1.5
@@ -47,8 +55,9 @@ func set_waveform(data: Dictionary):
 	wave.set_shader_parameter("height_px", $Window/Waveform.size.y)
 	$Window/Waveform.show()
 
-func configure(pattern: Dictionary, sc: bool, division: int, seconds: float, start: float, length: float):
+func configure(pattern: Dictionary, endings: Dictionary, sc: bool, division: int, seconds: float, start: float, length: float):
 	notes = pattern
+	tails = endings
 	fx = sc
 	stride = BAR / division
 	# Keep dense grids clickable, zooming about the playhead.
@@ -57,8 +66,12 @@ func configure(pattern: Dictionary, sc: bool, division: int, seconds: float, sta
 	offset = start
 	limit = maxi(0, ceili((length - offset) / seconds_per_tick - 0.000001))
 	last_tick = limit - 1
+	for group in heads: group.clear()
 	for tick in notes:
-		last_tick = maxi(last_tick, tick)
+		for lane in notes[tick]:
+			heads[lane].append(tick)
+			last_tick = maxi(last_tick, tail_at(tick, lane))
+	for group in heads: group.sort()
 	for i in [4, 5]:
 		for prefix in ["Lane", "Stripe", "Key", "Head"]:
 			get_node(prefix + str(i)).modulate.a = 1.0 if sc else 0.36
@@ -79,6 +92,43 @@ func _pooled(parent: Control, scene: PackedScene, index: int) -> Control:
 func _has_note(tick: int, lane: int) -> bool:
 	return notes.has(tick) and lane in notes[tick]
 
+func tail_at(tick: int, lane: int) -> int:
+	return tails.get(Vector2i(tick, lane), tick)
+
+func can_place(tick: int, lane: int, tail: int) -> bool:
+	if tick < 0 or tail < tick or tail >= limit: return false
+	var group: Array = heads[lane]
+	var index := group.bsearch(tick)
+	if index > 0 and tail_at(group[index - 1], lane) >= tick: return false
+	if index < group.size() and group[index] == tick: index += 1
+	return index == group.size() or group[index] > tail
+
+func _body_position(body: Control, tick: int, lane: int, tail: int, color: Color):
+	var track: Control = lanes[lane]
+	body.position = Vector2(track.position.x + 9, _y(tail))
+	body.size = Vector2(track.size.x - 18, (tail - tick) * scale_y)
+	body.modulate = color
+
+func _display_holds(first: int, end: int):
+	resizing_body = null
+	var used := 0
+	for lane in heads.size():
+		var group: Array = heads[lane]
+		# Include the last head before the viewport if its tail is still visible.
+		for index in range(maxi(0, group.bsearch(first) - 1), group.size()):
+			var tick: int = group[index]
+			if tick >= end: break
+			var tail := tail_at(tick, lane)
+			if tail == tick or tail < first: continue
+			var body := _pooled($Window/Holds, HOLD, used)
+			_body_position(body, tick, lane, tail, COLORS[lane] if tail < limit else Color("ff857c"))
+			body.set_meta("head", Vector2i(tick, lane))
+			if lane == drag_lane and tick == anchor_tick:
+				resizing_body = body
+				body.visible = not dragging
+			used += 1
+	for i in range(used, $Window/Holds.get_child_count()): $Window/Holds.get_child(i).hide()
+
 func _bar_position(bar: Control, tick: int, lane: int):
 	var track: Control = lanes[lane]
 	# Separate tightly spaced notes when viewing them on a coarser grid.
@@ -90,7 +140,7 @@ func _bar_position(bar: Control, tick: int, lane: int):
 	bar.position = Vector2(track.position.x + 2, _y(tick) - height / 2.0)
 	bar.size = Vector2(track.size.x - 4, 16)
 	bar.scale.y = height / 16.0
-	bar.color = COLORS[lane] if tick < limit else Color("ff857c")
+	bar.color = COLORS[lane] if tail_at(tick, lane) < limit else Color("ff857c")
 
 func display(cursor: float):
 	origin = baseline + cursor * scale_y
@@ -101,6 +151,7 @@ func display(cursor: float):
 		wave.set_shader_parameter("top_bin", offset * Analysis.BINS_PER_SECOND + origin * bins_per_pixel)
 	var first := maxi(0, floori((origin - $Window.size.y - 12) / scale_y))
 	var end := mini(last_tick + 1, ceili((origin + 12) / scale_y))
+	_display_holds(first, end)
 	var rows := 0
 	var bars := 0
 	# Only visit ticks in the clipped viewport, regardless of song length.
@@ -151,21 +202,80 @@ func _pick(pos: Vector2, lane: int, erase_only := false) -> int:
 			picked = tick
 	return picked
 
-func _hover(pos: Vector2):
-	var lane := _lane(pos)
+# A hold can be selected anywhere along its body, including off-grid tails.
+func _hold_at(y: float, lane: int) -> int:
+	var group: Array = heads[lane]
+	var index := group.bsearch(floori((origin - y) / scale_y), false) - 1
+	if index < 0: return -1
+	var tick: int = group[index]
+	var tail := tail_at(tick, lane)
+	return tick if tail > tick and y >= _y(tail) - 4 else -1
+
+func _can_drag(span: Vector2i) -> bool:
+	# A backwards drag starting in a gap must not replace an earlier note.
+	if span.x != anchor_tick and _has_note(span.x, drag_lane): return false
+	return can_place(span.x, drag_lane, span.y)
+
+func cancel_drag():
+	if resizing_body:
+		resizing_body.show()
+		resizing_body = null
+	drag_lane = -1
+	dragging = false
 	$Window/Ghost.hide()
-	if lane < 0: return
+	$Window/DragBody.hide()
+
+func _drag_range(pos: Vector2) -> Vector2i:
+	var target := clampi(_tick(pos.y), 0, maxi(0, limit - 1))
+	if _has_note(anchor_tick, drag_lane):
+		return Vector2i(anchor_tick, maxi(anchor_tick, target))
+	return Vector2i(mini(anchor_tick, target), maxi(anchor_tick, target))
+
+func _hover(pos: Vector2):
+	$Window/Ghost.hide()
+	$Window/DragBody.hide()
+	if drag_lane >= 0:
+		if dragging and resizing_body: resizing_body.hide()
+		var span := _drag_range(pos) if dragging else Vector2i(anchor_tick, anchor_tick)
+		var valid := _can_drag(span)
+		_bar_position($Window/Ghost, span.x, drag_lane)
+		$Window/Ghost.color = COLORS[drag_lane] if valid else Color("ff615b")
+		$Window/Ghost.show()
+		if span.y > span.x:
+			_body_position($Window/DragBody, span.x, drag_lane, span.y, $Window/Ghost.color)
+			$Window/DragBody.show()
+		return
+	var lane := _lane(pos)
+	if lane < 0 or _hold_at(pos.y, lane) >= 0: return
 	var tick := _pick(pos, lane)
-	if tick >= 0 and tick < limit and not _has_note(tick, lane):
+	if can_place(tick, lane, tick) and not _has_note(tick, lane):
 		_bar_position($Window/Ghost, tick, lane)
 		$Window/Ghost.show()
 
 func _gui_input(event):
 	if event is InputEventMouseMotion:
+		if drag_lane >= 0 and absf(event.position.y - press_pos.y) >= 4: dragging = true
 		_hover(event.position)
-	if not event is InputEventMouseButton or not event.pressed: return
+		return
+	if not event is InputEventMouseButton: return
 	if event.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]: return
 	var pos: Vector2 = event.position
+	if not event.pressed:
+		if event.button_index != MOUSE_BUTTON_LEFT or drag_lane < 0: return
+		var lane := drag_lane
+		var span := _drag_range(pos)
+		var moved := dragging or absf(pos.y - press_pos.y) >= 4
+		var valid := _can_drag(span)
+		cancel_drag()
+		if not $Window.get_rect().has_point(pos): return
+		if moved:
+			if valid: edited.emit(span.x, lane, span.y)
+		elif _has_note(anchor_tick, lane):
+			edited.emit(anchor_tick, lane, -1)
+		elif can_place(anchor_tick, lane, anchor_tick):
+			edited.emit(anchor_tick, lane, anchor_tick)
+		return
+	cancel_drag()
 	if not $Window.get_rect().has_point(pos): return
 	if pos.x < $Track.position.x or pos.x >= $Track.get_rect().end.x:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -173,9 +283,20 @@ func _gui_input(event):
 		return
 	var lane := _lane(pos)
 	if lane < 0: return
-	var tick := _pick(pos, lane, event.button_index == MOUSE_BUTTON_RIGHT)
-	if tick < 0: return
-	var erase := _has_note(tick, lane)
-	if event.button_index == MOUSE_BUTTON_RIGHT and not erase: return
-	if tick < limit or erase:
-		edited.emit(tick, lane, erase)
+	var erase: bool = event.button_index == MOUSE_BUTTON_RIGHT
+	var tick := _pick(pos, lane, erase)
+	var body := _hold_at(pos.y, lane)
+	if body >= 0 and (not _has_note(tick, lane) or absf(_y(tick) - pos.y) > 8): tick = body
+	if erase:
+		if _has_note(tick, lane): edited.emit(tick, lane, -1)
+		return
+	if not _has_note(tick, lane) and not can_place(tick, lane, tick): return
+	drag_lane = lane
+	anchor_tick = tick
+	if tails.has(Vector2i(tick,lane)):
+		for item in $Window/Holds.get_children():
+			if item.visible and item.get_meta("head") == Vector2i(tick,lane):
+				resizing_body = item
+				break
+	press_pos = pos
+	_hover(pos)

@@ -1,10 +1,13 @@
 extends Control
 
 const NOTE = preload("res://ui/note.tscn")
+const HOLD_BODY = preload("res://ui/hold_body.tscn")
 const FX_NOTE = preload("res://ui/fx_note.tscn")
 const SPARK = preload("res://ui/spark.tscn")
 
 const Store = preload("res://song_store.gd")
+const Analysis = preload("res://ui/audio_analysis.gd")
+const BAND_EDGES := [35.0, 185.0, 650.0, 2500.0, 12000.0]
 const LEVELS = ["NORMAL", "HARD", "MAXIMUM", "SC + FX"]
 const KEYS = [KEY_S, KEY_D, KEY_L, KEY_SEMICOLON, KEY_SPACE, KEY_ALT]
 const GRADES = ["PERFECT+", "PERFECT", "GREAT", "GOOD", "MISS"]
@@ -25,7 +28,11 @@ var catalog: Array = []
 var folder_list := PackedStringArray()
 var scan_delay := 0.0
 var preview_start := 0.0
-var preview_end := 0.0
+var analysis: Analysis
+var gain_db := 0.0
+var level_fade: Tween
+var spectrum: AudioEffectSpectrumAnalyzerInstance
+var bars := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var lead_in := 0.0
 @onready var song_window: Control = $Menu/Library/SongWindow
 @onready var rows := song_window.get_children()
@@ -37,7 +44,7 @@ var scroll_velocity := 0.0
 var state = MENU
 var track := 0
 var level := 3
-var speed := 1.0
+var speed := 2.5
 var data: Dictionary
 var config := ConfigFile.new()
 var notes: Array = []
@@ -65,6 +72,8 @@ var hover: Control
 var tint := Store.DEFAULT_TINT
 @onready var music: AudioStreamPlayer = $Music
 @onready var preview: AudioStreamPlayer = $Preview
+@onready var game_level := music.volume_db
+@onready var preview_level := preview.volume_db
 @onready var deck = $Menu/Deck
 @onready var library = $Menu/Library
 @onready var chart_info = $Menu/ChartInfo
@@ -85,6 +94,8 @@ var tint := Store.DEFAULT_TINT
 
 func _ready():
 	Input.use_accumulated_input = false
+	spectrum = AudioServer.get_bus_effect_instance(AudioServer.get_bus_index(preview.bus), 0)
+	preview.finished.connect(_preview_finished)
 	config.load("user://records.cfg")
 	refresh_catalog()
 
@@ -100,6 +111,7 @@ func refresh_catalog(id := ""):
 	menu()
 
 func open_editor():
+	_stop_analysis()
 	preview.stop()
 	state = EDITOR
 	$Menu.hide()
@@ -197,6 +209,10 @@ func _layout_rows(reset := false):
 			beat.modulate.a = smoothstep(0.35, 1.0, focus)
 
 func select_track(step := 0):
+	_stop_analysis()
+	if level_fade: level_fade.kill()
+	if preview_fade: preview_fade.kill()
+	bars.fill(0.0)
 	var empty := catalog.is_empty()
 	chart_info.visible = not empty
 	deck.visible = not empty
@@ -210,9 +226,18 @@ func select_track(step := 0):
 	var entry: Dictionary = catalog[track]
 	data = entry.chart
 	music.stream = Store.load_audio(entry.audio)
+	gain_db = 0.0
+	if music.stream:
+		gain_db = Analysis.cached_gain(entry.audio, music.stream)
+		if is_nan(gain_db):
+			analysis = Analysis.new()
+			gain_db = -6.0
+			if analysis.begin(music.stream) != OK:
+				analysis = null
+				gain_db = 0.0
+	music.volume_db = game_level + gain_db
 	var length := music.stream.get_length() if music.stream else 0.0
 	preview_start = minf(32.0*60.0/data.bpm,length*0.25)
-	preview_end = minf(length,preview_start + 32.0*60.0/data.bpm)
 	deck.get_node("Cover").texture = Store.artwork(entry)
 	deck.get_node("Song").text = data.title
 	deck.get_node("CoverTitle").text = data.title.to_upper()
@@ -236,10 +261,52 @@ func select_track(step := 0):
 		scroll_velocity = 0.0
 		_layout_rows(true)
 	refresh_settings()
-	if preview_fade: preview_fade.kill()
 	preview_fade = motion()
 	preview_fade.tween_property(preview,"volume_db",-50.0,0.13)
+	preview_fade.chain().tween_callback(preview.stop)
 	preview_delay = 0.17
+
+func _stop_analysis():
+	if analysis:
+		analysis.stop()
+		analysis = null
+
+func _exit_tree():
+	_stop_analysis()
+
+func _finish_analysis():
+	var result: Dictionary = analysis.thread.wait_to_finish()
+	analysis = null
+	gain_db = result.gain_db
+	Analysis.save_gain(catalog[track].audio, music.stream, gain_db)
+	if music.playing:
+		level_fade = motion()
+		level_fade.tween_property(music, "volume_db", game_level + gain_db, 0.45)
+	else:
+		music.volume_db = game_level + gain_db
+	if state == MENU and preview_delay <= 0 and preview.playing:
+		_fade_preview_in()
+
+func _fade_preview_in():
+	if preview_fade: preview_fade.kill()
+	preview_fade = motion()
+	preview_fade.tween_property(preview, "volume_db", preview_level + gain_db, 0.46)
+
+func _preview_finished():
+	if state == MENU and preview_delay <= 0 and preview.stream == music.stream:
+		preview_delay = 0.4
+
+func _update_bars(delta: float):
+	var audible := preview_delay <= 0 and preview.playing and spectrum != null
+	for i in bars.size():
+		var target := 0.0
+		if audible:
+			var band := spectrum.get_magnitude_for_frequency_range(BAND_EDGES[i], BAND_EDGES[i+1])
+			var db := linear_to_db(maxf(band.x, band.y)) - preview_level
+			# Compensate for the lower energy of upper bands in typical mixes.
+			target = smoothstep(-60.0, -12.0, db + 4.0 * i)
+		var rate := 45.0 if target > bars[i] else 10.0
+		bars[i] = lerpf(bars[i], target, 1.0 - exp(-rate * delta))
 
 func update_tint(color):
 	tint = color
@@ -275,15 +342,12 @@ func menu_frame(delta):
 	if music.stream and preview_delay > 0:
 		preview_delay -= delta
 		if preview_delay <= 0:
+			if preview_fade: preview_fade.kill()
 			preview.stream = music.stream
+			preview.volume_db = -50
 			preview.play(preview_start)
-			preview.volume_db = -44
-			preview_fade = motion()
-			preview_fade.tween_property(preview,"volume_db",-16.0,0.46)
-	if music.stream and preview_delay <= 0 and (not preview.playing or preview.get_playback_position()>preview_end-0.15):
-		preview_delay = 0.4
-		preview_fade = motion()
-		preview_fade.tween_property(preview,"volume_db",-48.0,0.38)
+			_fade_preview_in()
+	_update_bars(delta)
 	pulse += delta*data.bpm/60.0*TAU
 	_scroll_rows(delta)
 	for row in rows:
@@ -292,7 +356,7 @@ func menu_frame(delta):
 		row.modulate = row.modulate.lerp(Color(brightness,brightness,brightness,row.modulate.a),blend)
 		if row.get_node("Beat0").visible:
 			for j in 4:
-				row.get_node("Beat"+str(j)).scale.y = 0.65+0.4*sin(pulse+j*1.75)
+				row.get_node("Beat"+str(j)).scale.y = 0.15 + 1.5 * bars[j]
 	for i in 4:
 		var tab = tabs[i]
 		var lift = 5.0 if i == level or hover == tab else 0.0
@@ -320,11 +384,13 @@ func start():
 	active.clear()
 	missed_bars.clear()
 	var pattern := Store.decode(data,level)
+	var tails := Store.holds(data,level)
 	var tick_seconds := 240.0 / (float(data.bpm) * Store.TICKS_PER_BAR)
 	for tick in pattern:
 		var time: float = data.get("offset_ms",0)/1000.0 + tick * tick_seconds
 		for lane in pattern[tick]:
-			notes.append({"time":time, "lane":lane})
+			var end_tick: int = tails.get(Vector2i(tick, lane), tick)
+			notes.append({"time":time, "lane":lane, "end":time + (end_tick - tick) * tick_seconds})
 	cursor = 0
 	points = 0
 	combo = 0
@@ -367,6 +433,15 @@ func spawn(note):
 		bar.get_node("Label").text = "▶    ALT    ▶"
 	elif lane in [1,2]:
 		bar.color = Color("a3ccbc")
+	if note.end > note.time:
+		var body := HOLD_BODY.instantiate() as ColorRect
+		body.show_behind_parent = true
+		body.modulate = bar.color
+		if fx: body.color.a = 0.20
+		body.size.x = bar.size.x - 16
+		body.position.x = 8
+		bar.add_child(body)
+		note.body = body
 	note_area.add_child(bar)
 	# The taller FX bar stays visible above the regular notes in a chord.
 	if fx: note_area.move_child(bar, 0)
@@ -393,6 +468,9 @@ func judge(note, grade, offset := 0.0):
 	active.erase(note)
 	if grade == 4 and music.playing:
 		# Keep scrolling after the timing window closes, without accepting more hits.
+		if note.has("body"):
+			note.erase("grade")
+			note.bar.modulate.a = 0.38
 		missed_bars.append(note)
 	else:
 		note.bar.queue_free()
@@ -426,20 +504,48 @@ func hit(lane):
 	for note in active.duplicate():
 		if note.lane != lane:
 			continue
+		if note.has("grade"):
+			note.erase("resume_until")
+			if now < note.end: return
+			judge(note, note.grade, note.offset)
+			continue
 		var diff = now-note.time
 		if diff > HIT_WINDOW:
 			judge(note,4)
 			continue
 		var error = absf(diff)
 		if error <= HIT_WINDOW:
-			judge(note,0 if error <= 0.028 else 1 if error <= 0.055 else 2 if error <= 0.095 else 3, diff)
+			var grade := 0 if error <= 0.028 else 1 if error <= 0.055 else 2 if error <= 0.095 else 3
+			if note.has("body") and now < note.end:
+				note.grade = grade
+				note.offset = diff
+				note.body.color.a = 0.33 if lane >= 4 else 0.52
+				burst(lane)
+			elif note.has("body"):
+				judge(note, 4)
+			else:
+				judge(note, grade, diff)
 		break
 
+func release_hold(lane: int):
+	for note in active:
+		if note.lane != lane or not note.has("grade"): continue
+		var tolerance := minf(0.07, (note.end - note.time) * 0.25)
+		var complete: bool = song_time() >= note.end - tolerance
+		judge(note, note.grade if complete else 4, note.offset)
+		return
+
 func position_note(note):
-	var remaining: float = (note.time - clock) * speed / NOTE_TRAVEL_SECONDS
+	var head: float = clock if note.has("grade") else note.time
+	var remaining: float = (head - clock) * speed / NOTE_TRAVEL_SECONDS
 	note.bar.position.y = travel_distance * (1.0 - remaining) - note.bar.size.y
+	if note.has("body"):
+		var height := maxf(0, (note.end - head) * travel_distance * speed / NOTE_TRAVEL_SECONDS)
+		note.body.size.y = height
+		note.body.position.y = note.bar.size.y - height
 
 func _process(delta):
+	if analysis and not analysis.thread.is_alive(): _finish_analysis()
 	if state == MENU:
 		menu_frame(delta)
 		return
@@ -460,18 +566,31 @@ func _process(delta):
 		spawn(notes[cursor])
 		cursor += 1
 	for note in active.duplicate():
-		if clock - note.time > HIT_WINDOW:
+		if note.has("grade"):
+			if not held[note.lane] and clock >= note.get("resume_until", -INF):
+				judge(note, 4)
+			elif clock >= note.end:
+				judge(note, note.grade, note.offset)
+			else:
+				position_note(note)
+		elif clock - note.time > HIT_WINDOW:
 			judge(note,4)
 		else:
 			position_note(note)
 	for i in range(missed_bars.size()-1, -1, -1):
 		var note = missed_bars[i]
 		position_note(note)
-		if note.bar.position.y >= note_area.size.y or not music.playing:
+		var top: float = note.bar.position.y
+		if note.has("body"): top += minf(0, note.body.position.y)
+		if top >= note_area.size.y or not music.playing:
 			note.bar.queue_free()
 			missed_bars.remove_at(i)
 	if lead_in == 0 and not music.playing:
-		for note in active.duplicate(): judge(note,4)
+		for note in active.duplicate():
+			if note.has("grade") and held[note.lane] and note.end <= length:
+				judge(note, note.grade, note.offset)
+			else:
+				judge(note, 4)
 		while cursor < notes.size():
 			spawn(notes[cursor])
 			judge(notes[cursor],4)
@@ -501,6 +620,15 @@ func resume_game():
 	if state != PAUSE: return
 	$PauseMenu.hide()
 	state = PLAY
+	for note in active:
+		if not note.has("grade"): continue
+		note.resume_until = clock + 0.2
+		var lane: int = note.lane
+		if Input.is_physical_key_pressed(KEYS[lane]) or (lane == 5 and Input.is_physical_key_pressed(KEY_K)):
+			held[lane] = true
+			if lane == 5:
+				alt_down = Input.is_physical_key_pressed(KEY_ALT)
+				fallback_down = Input.is_physical_key_pressed(KEY_K)
 	music.stream_paused = false
 
 func _notification(what):
@@ -523,6 +651,8 @@ func set_lane(i, down):
 				beam.offset_bottom = key_nodes[lane].position.y
 				beam.modulate.a = 1.0
 		hit(i)
+	else:
+		release_hold(i)
 
 func set_alt(down):
 	alt_down = down
@@ -617,7 +747,7 @@ func _input(event):
 						level = posmod(level + (1 if key==KEY_RIGHT else -1), LEVELS.size())
 						if Store.count(data,level)>0: break
 				KEY_MINUS: speed = maxf(0.6,speed-0.1)
-				KEY_EQUAL, KEY_PLUS: speed = minf(2.5,speed+0.1)
+				KEY_EQUAL, KEY_PLUS: speed = minf(5.0,speed+0.1)
 				KEY_ENTER:
 					start()
 					return

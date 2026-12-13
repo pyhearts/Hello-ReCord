@@ -2,8 +2,30 @@ extends RefCounted
 
 const BINS_PER_SECOND := 250
 const BLOCK_BINS := 25
+const TARGET_DB := -18.0
+const CACHE_PATH := "user://song_levels.cfg"
+static var levels: ConfigFile
 var thread := Thread.new()
 var cancel := Semaphore.new()
+
+# Reuse the level across the menu, gameplay and editor without touching chart data.
+static func cached_gain(path: String, stream: AudioStream) -> float:
+	if not levels:
+		levels = ConfigFile.new()
+		levels.load(CACHE_PATH)
+	var key := path.sha256_text()
+	var stamp := FileAccess.get_modified_time(path)
+	if levels.get_value(key, "modified", -1) == stamp and levels.get_value(key, "length_ms", -1) == roundi(stream.get_length() * 1000.0):
+		return levels.get_value(key, "gain_db", NAN)
+	return NAN
+
+static func save_gain(path: String, stream: AudioStream, gain_db: float):
+	if not is_nan(cached_gain(path, stream)): return
+	var key := path.sha256_text()
+	levels.set_value(key, "modified", FileAccess.get_modified_time(path))
+	levels.set_value(key, "length_ms", roundi(stream.get_length() * 1000.0))
+	levels.set_value(key, "gain_db", gain_db)
+	levels.save(CACHE_PATH)
 
 func begin(stream: AudioStream) -> Error:
 	# Use a private decoder, independent of the editor's playback and seek position.
@@ -22,6 +44,7 @@ func _analyze(decoder: AudioStreamPlayback, length: float, rate: int) -> Diction
 	var bins := ceili(length * BINS_PER_SECOND)
 	var maximum := 0.0
 	var max_peak := 0.0
+	var channel_peak := 0.0
 	decoder.start(0.0)
 	for base in range(0, bins, BLOCK_BINS):
 		if cancel.try_wait() or not decoder.is_playing(): break
@@ -35,7 +58,9 @@ func _analyze(decoder: AudioStreamPlayback, length: float, rate: int) -> Diction
 			var peak := 0.0
 			var sum := 0.0
 			for i in range(first, last):
-				var power := frames[i].length_squared() * 0.5
+				var sample := frames[i]
+				var power := sample.length_squared() * 0.5
+				channel_peak = maxf(channel_peak, maxf(absf(sample.x), absf(sample.y)))
 				peak = maxf(peak, power)
 				sum += power
 			peaks.append(sqrt(peak))
@@ -43,7 +68,33 @@ func _analyze(decoder: AudioStreamPlayback, length: float, rate: int) -> Diction
 			rms.append(sqrt(sum / (last - first)))
 			maximum = maxf(maximum, rms[-1])
 	decoder.stop()
-	return {"peaks":peaks, "rms":rms, "peak":max_peak, "onset":_detect(rms, maximum)}
+	return {"peaks":peaks, "rms":rms, "peak":max_peak, "onset":_detect(rms, maximum),
+		"gain_db":_gain_db(rms, channel_peak)}
+
+# Use one gain per song so the dynamics inside the track stay intact.
+# Gate 100 ms blocks first at -70 dB, then at 10 dB below the active mean.
+static func _gain_db(rms: PackedFloat32Array, peak: float) -> float:
+	var blocks := PackedFloat32Array()
+	var total := 0.0
+	for base in range(0, rms.size(), BLOCK_BINS):
+		var end := mini(base + BLOCK_BINS, rms.size())
+		var power := 0.0
+		for i in range(base, end):
+			power += rms[i] * rms[i]
+		power /= end - base
+		if power >= 1e-7:
+			blocks.append(power)
+			total += power
+	if blocks.is_empty() or peak <= 0.0: return 0.0
+	var gate := 0.1 * total / blocks.size()
+	total = 0.0
+	var active := 0
+	for power in blocks:
+		if power >= gate:
+			total += power
+			active += 1
+	var correction := TARGET_DB - linear_to_db(sqrt(total / active))
+	return minf(correction, minf(18.0, -1.0 - linear_to_db(peak)))
 
 # Require sustained signal across three 4 ms windows, ignoring isolated clicks.
 static func _detect(rms: PackedFloat32Array, maximum: float) -> int:
