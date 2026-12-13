@@ -1,10 +1,13 @@
 extends Control
 
+const ACTIVE_ALPHA := 0.70
+const IDLE_ALPHA := 0.34
 var animation: Tween
 var history: Array[Dictionary] = []
 
 func clear() -> void:
 	history.clear()
+	modulate.a = IDLE_ALPHA
 	if animation:
 		animation.kill()
 	$Marker.hide()
@@ -23,10 +26,7 @@ func show_offset(seconds: float, hit_window: float, color: Color) -> void:
 	$Offset.text = "%+d ms" % ms if ms != 0 else "0 ms"
 	$Fast.modulate.a = 1.0 if ms < 0 else 0.55
 	$Slow.modulate.a = 1.0 if ms > 0 else 0.55
-	if animation:
-		animation.kill()
-	animation = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	animation.tween_property($Marker, "scale:y", 1.0, 0.11).from(1.25)
+	_highlight(true)
 
 func show_miss(color: Color) -> void:
 	# A missed note has no measured timing offset.
@@ -35,6 +35,15 @@ func show_miss(color: Color) -> void:
 	$Offset.text = "MISS"
 	$Fast.modulate.a = 0.65
 	$Slow.modulate.a = 0.65
+	_highlight(false)
+
+func _highlight(show_marker: bool) -> void:
+	if animation: animation.kill()
+	modulate.a = ACTIVE_ALPHA
+	animation = create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if show_marker:
+		animation.tween_property($Marker, "scale:y", 1.0, 0.11).from(1.18)
+	animation.tween_property(self, "modulate:a", IDLE_ALPHA, 0.32).set_delay(0.55)
 
 func _record(x: float, color: Color) -> void:
 	history.append({"x": x, "color": color})
@@ -50,12 +59,12 @@ func _refresh_history() -> void:
 		var index := i - (capacity - history.size())
 		tick.hide()
 		if index < 0:
-			grade.color = Color(1, 1, 1, 0.16)
+			grade.color = Color(1, 1, 1, 0.12)
 			continue
 		var sample := history[index]
 		var strength := float(i + 1) / capacity
-		grade.color = Color(sample.color, 0.38 + 0.62 * strength)
+		grade.color = Color(sample.color, 0.16 + 0.50 * strength)
 		if i < capacity - 1 and sample.x >= 0.0:
 			tick.position.x = sample.x - tick.size.x * 0.5
-			tick.color = Color(sample.color, 0.24 + 0.62 * strength)
+			tick.color = Color(sample.color, 0.10 + 0.38 * strength)
 			tick.show()

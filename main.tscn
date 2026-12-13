@@ -1676,11 +1676,12 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="TimingIndicator" parent="Game/Highway" unique_id=459708728 instance=ExtResource("timing")]
-anchors_preset = 0
-offset_left = 112.0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -150.0
 offset_top = 290.0
-offset_right = 280.0
-offset_bottom = 335.0
+offset_right = 150.0
+offset_bottom = 331.0
 
 [node name="Countdown" type="Label" parent="Game" unique_id=911083304]
 visible = false
