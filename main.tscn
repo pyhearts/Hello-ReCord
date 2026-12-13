@@ -477,25 +477,48 @@ horizontal_alignment = 2
 vertical_alignment = 1
 
 
-[node name="Row0" parent="Menu/Library" instance=ExtResource("row")]
+[node name="SongWindow" type="Control" parent="Menu/Library"]
+clip_contents = true
+offset_left = -26
 offset_top = 54
-offset_bottom = 138
-
-[node name="Row1" parent="Menu/Library" instance=ExtResource("row")]
-offset_top = 148
-offset_bottom = 232
-
-[node name="Row2" parent="Menu/Library" instance=ExtResource("row")]
-offset_top = 242
-offset_bottom = 326
-
-[node name="Row3" parent="Menu/Library" instance=ExtResource("row")]
-offset_top = 336
-offset_bottom = 420
-
-[node name="Row4" parent="Menu/Library" instance=ExtResource("row")]
-offset_top = 430
+offset_right = 622
 offset_bottom = 514
+mouse_filter = 2
+
+[node name="Row0" parent="Menu/Library/SongWindow" instance=ExtResource("row")]
+offset_left = 26
+offset_right = 646
+
+[node name="Row1" parent="Menu/Library/SongWindow" instance=ExtResource("row")]
+offset_left = 26
+offset_top = 94
+offset_right = 646
+offset_bottom = 178
+
+[node name="Row2" parent="Menu/Library/SongWindow" instance=ExtResource("row")]
+offset_left = 2
+offset_top = 188
+offset_right = 622
+offset_bottom = 272
+
+[node name="Row3" parent="Menu/Library/SongWindow" instance=ExtResource("row")]
+offset_left = 26
+offset_top = 282
+offset_right = 646
+offset_bottom = 366
+
+[node name="Row4" parent="Menu/Library/SongWindow" instance=ExtResource("row")]
+offset_left = 26
+offset_top = 376
+offset_right = 646
+offset_bottom = 460
+
+[node name="Incoming" parent="Menu/Library/SongWindow" instance=ExtResource("row")]
+visible = false
+offset_left = 26
+offset_top = 470
+offset_right = 646
+offset_bottom = 554
 
 [node name="ChartInfo" type="Control" parent="Menu"]
 offset_left = 60

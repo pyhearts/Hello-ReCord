@@ -1,12 +1,18 @@
 {
   "title": "Flower Rocket",
   "genre": "CUSTOM",
-  "bpm": 120.0,
-  "offset_ms": 0,
+  "bpm": 230.0,
+  "offset_ms": 260,
   "charts": [
     "",
     "",
     "",
     ""
+  ],
+  "divisions": [
+    8.0,
+    8.0,
+    8.0,
+    8
   ]
 }

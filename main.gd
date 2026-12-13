@@ -9,6 +9,8 @@ const LEVELS = ["NORMAL", "HARD", "MAXIMUM", "SC + FX"]
 const KEYS = [KEY_S, KEY_D, KEY_L, KEY_SEMICOLON, KEY_SPACE, KEY_ALT]
 const GRADES = ["PERFECT+", "PERFECT", "GREAT", "GOOD", "MISS"]
 const HIT_WINDOW := 0.15
+const CENTER_ROW := 2
+const SCROLL_RATE := 26.0
 # Keep the original time on screen at 1x when repositioning the judgment line.
 const NOTE_TRAVEL_SECONDS := 590.0 / 408.0
 const PAPER = Color("f0ead2")
@@ -25,8 +27,13 @@ var scan_delay := 0.0
 var preview_start := 0.0
 var preview_end := 0.0
 var lead_in := 0.0
-@onready var rows = [$Menu/Library/Row0,$Menu/Library/Row1,$Menu/Library/Row2,$Menu/Library/Row3,$Menu/Library/Row4]
-@onready var row_y := rows.map(func(row): return row.position.y)
+@onready var song_window: Control = $Menu/Library/SongWindow
+@onready var rows := song_window.get_children()
+@onready var row_spacing: float = rows[1].position.y - rows[0].position.y
+@onready var row_indent: float = rows[0].position.x - rows[CENTER_ROW].position.x
+var scroll_goal := 0
+var scroll_pos := 0.0
+var scroll_velocity := 0.0
 var state = MENU
 var track := 0
 var level := 3
@@ -140,12 +147,54 @@ func menu():
 	select_track()
 	show_screen($Menu)
 
-func row_track(slot: int) -> int:
-	var delta := slot - (rows.size() >> 1)
-	var count := catalog.size()
-	if count == 0 or delta < -((count - 1) >> 1) or delta > (count >> 1):
-		return -1
-	return posmod(track + delta, count)
+func _scroll_rows(delta: float):
+	if scroll_pos == scroll_goal and scroll_velocity == 0.0: return
+	# Critically damped motion keeps position and velocity on repeated input.
+	var error := scroll_pos - scroll_goal
+	var slope := scroll_velocity + SCROLL_RATE * error
+	var decay := exp(-SCROLL_RATE * delta)
+	scroll_pos = scroll_goal + (error + slope * delta) * decay
+	scroll_velocity = (scroll_velocity - SCROLL_RATE * slope * delta) * decay
+	if absf(scroll_pos - scroll_goal) * row_spacing < 0.1 and absf(scroll_velocity) < 0.04:
+		scroll_pos = scroll_goal
+		scroll_velocity = 0.0
+	_layout_rows()
+	hover = item_at(get_global_mouse_position())
+
+func _layout_rows(reset := false):
+	# Keep one extra row for the incoming song. Wrap indices only when reading the catalog.
+	var first := -mini(CENTER_ROW, (catalog.size() - 1) >> 1)
+	var last := mini(CENTER_ROW, catalog.size() >> 1)
+	for slot in rows.size():
+		var logical := floori(scroll_pos) + slot - CENTER_ROW
+		var row: Control = rows[posmod(logical + CENTER_ROW, rows.size())]
+		var distance := logical - scroll_pos
+		var edge := maxf(first - distance, distance - last)
+		row.visible = edge < 1.0
+		if reset and row.has_meta("logical"):
+			row.remove_meta("logical")
+		if not row.visible: continue
+		if not row.has_meta("logical") or row.get_meta("logical") != logical:
+			row.set_meta("logical", logical)
+			var index := posmod(logical, catalog.size())
+			var item: Dictionary = catalog[index]
+			row.get_node("Song").text = item.chart.title
+			row.get_node("Tag").text = item.chart.get("genre","CUSTOM")
+			row.get_node("Number").text = "%02d" % (index+1)
+			row.get_node("Thumb").texture = Store.artwork(item)
+			row.modulate = Color.WHITE
+		var focus := 1.0 - smoothstep(0.0, 1.0, absf(distance))
+		row.position = Vector2(-song_window.position.x - row_indent * focus, (CENTER_ROW + distance) * row_spacing)
+		row.modulate.a = 1.0 - smoothstep(0.0, 1.0, edge)
+		row.get_node("Plate").color = PANEL.lerp(LIME, focus)
+		# Switch text polarity before it blends into the moving highlight.
+		for field in ["Song","Number","Tag"]:
+			var color := WHITE if field == "Song" else GRAY.lerp(WHITE, smoothstep(0.0, 0.36, focus))
+			row.get_node(field).add_theme_color_override("font_color", INK if focus >= 0.36 else color)
+		for j in 4:
+			var beat = row.get_node("Beat"+str(j))
+			beat.visible = focus > 0.35
+			beat.modulate.a = smoothstep(0.35, 1.0, focus)
 
 func select_track(step := 0):
 	var empty := catalog.is_empty()
@@ -179,28 +228,13 @@ func select_track(step := 0):
 	selection.tween_property(deck,"position:x",deck_x,0.33).from(deck_x-20)
 	selection.tween_property(deck,"modulate:a",1.0,0.25).from(0.35)
 	selection.tween_method(update_tint,tint,Color.from_string(data.get("tint",""),Store.DEFAULT_TINT),0.43)
-	for i in rows.size():
-		var row = rows[i]
-		var index := row_track(i)
-		row.visible = index >= 0
-		if not row.visible: continue
-		var item = catalog[index]
-		row.get_node("Song").text = item.chart.title
-		row.get_node("Tag").text = item.chart.get("genre","CUSTOM")
-		row.get_node("Number").text = "%02d" % (index+1)
-		row.get_node("Thumb").texture = Store.artwork(item)
-		var chosen = index == track
-		if step:
-			selection.tween_property(row, "position:y", row_y[i], 0.22).from(row_y[i] + signi(step)*15)
-		else:
-			row.position.y = row_y[i]
-		selection.tween_property(row,"position:x",-24.0 if chosen else 0.0,0.24)
-		selection.tween_property(row.get_node("Plate"),"color",LIME if chosen else PANEL,0.19)
-		for field in ["Song","Number","Tag"]:
-			var color = WHITE if field == "Song" else GRAY
-			row.get_node(field).add_theme_color_override("font_color",INK if chosen else color)
-		for j in 4:
-			row.get_node("Beat"+str(j)).visible = chosen
+	if step:
+		scroll_goal += step
+	else:
+		scroll_goal = track
+		scroll_pos = track
+		scroll_velocity = 0.0
+		_layout_rows(true)
 	refresh_settings()
 	if preview_fade: preview_fade.kill()
 	preview_fade = motion()
@@ -251,11 +285,12 @@ func menu_frame(delta):
 		preview_fade = motion()
 		preview_fade.tween_property(preview,"volume_db",-48.0,0.38)
 	pulse += delta*data.bpm/60.0*TAU
-	for i in rows.size():
-		var row = rows[i]
-		var chosen := i == (rows.size() >> 1)
-		row.modulate = row.modulate.lerp(Color(1.28,1.28,1.28) if hover==row and not chosen else Color.WHITE,blend)
-		if chosen:
+	_scroll_rows(delta)
+	for row in rows:
+		if not row.visible: continue
+		var brightness := 1.25 if hover == row and row.get_meta("logical") != scroll_goal else 1.0
+		row.modulate = row.modulate.lerp(Color(brightness,brightness,brightness,row.modulate.a),blend)
+		if row.get_node("Beat0").visible:
 			for j in 4:
 				row.get_node("Beat"+str(j)).scale.y = 0.65+0.4*sin(pulse+j*1.75)
 	for i in 4:
@@ -524,8 +559,9 @@ func update_keys(delta):
 			beam.modulate.a = lerpf(beam.modulate.a,0.7 if held[i] or held[4+(i>>1)] else 0.0,blend*0.55)
 
 func item_at(pos) -> Control:
-	for row in rows:
-		if row.visible and row.get_global_rect().has_point(pos): return row
+	if song_window.get_global_rect().has_point(pos):
+		for row in rows:
+			if row.visible and row.modulate.a > 0.1 and row.get_global_rect().has_point(pos): return row
 	for tab in tabs:
 		if tab.get_global_rect().has_point(pos): return tab
 	if $Menu/Start.get_global_rect().has_point(pos): return $Menu/Start
@@ -533,6 +569,7 @@ func item_at(pos) -> Control:
 	return null
 
 func move_track(step: int):
+	if step == 0 or catalog.size() < 2: return
 	track = posmod(track + step, catalog.size())
 	select_track(step)
 
@@ -559,7 +596,7 @@ func _input(event):
 				level = tabs.find(item)
 				refresh_settings()
 			elif item in rows:
-				move_track(rows.find(item) - (rows.size() >> 1))
+				move_track(int(item.get_meta("logical")) - scroll_goal)
 		elif event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			move_track(1 if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1)
 	if not event is InputEventKey or event.echo: return
