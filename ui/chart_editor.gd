@@ -3,6 +3,20 @@ extends Control
 signal playtest(snapshot: Dictionary, difficulty: int, first: float, last: float)
 signal closed(id: String, level: int)
 
+const Tempo = preload("res://core/tempo_map.gd")
+var tempo := Tempo.new(120,0)
+var metadata := {}
+var staged_changes := []
+var estimate := {}
+var recording := false
+var pressed_at := {}
+var take := {}
+var take_level := 0
+var take_time := 0.0
+var record_offset_ms := 0
+const META := ["artist","charter","tags","description","chart_status","preview_ms"]
+const FIELDS := ["Artist","Charter","Tags","Description","Status","Preview"]
+@onready var sheet = $StudioPanel/Sheet
 const Store = preload("res://song_store.gd")
 const Analysis = preload("res://ui/audio_analysis.gd")
 const GRIDS = [4, 8, 12, 16, 24, 32, 48, 64]
@@ -62,6 +76,17 @@ var original_level := 0
 @onready var editor_level := player.volume_db
 
 func _ready():
+	$Density.jump.connect(func(time): seek(time))
+	$Studio.pressed.connect(_open_studio)
+	$Record.toggled.connect(_record)
+	sheet.get_node("Cancel").pressed.connect(func(): $StudioPanel.hide())
+	sheet.get_node("Apply").pressed.connect(_apply_studio)
+	sheet.get_node("Mark").pressed.connect(func(): sheet.get_node("Preview").text = str(roundi(play_time*1000)))
+	sheet.get_node("Add").pressed.connect(_add_tempo)
+	sheet.get_node("Remove").pressed.connect(_remove_tempo)
+	sheet.get_node("Seek").pressed.connect(_seek_issue)
+	sheet.get_node("Issues").item_activated.connect(func(_i): _seek_issue())
+	sheet.get_node("Onsets").item_activated.connect(_choose_onset)
 	$Back.pressed.connect(request_close)
 	$Test.pressed.connect(_test)
 	$BeatAudio.stream = _tone(1050)
@@ -178,6 +203,7 @@ func _cues():
 	last_cue_tick = tick
 
 func _test():
+	_record(false)
 	if not player.stream or patterns[level].is_empty(): return fail("Add notes before testing.")
 	if not $Bpm.text.is_valid_float() or $Bpm.text.to_float() < 1 or $Bpm.text.to_float() > 999 or not $Offset.text.is_valid_int() or $Offset.text.to_int() < 0 or _offset() >= _length():
 		return fail("Check BPM and offset before testing.")
@@ -189,6 +215,7 @@ func _test():
 	var first := loop_a if $Loop.button_pressed else play_time
 	var last := loop_b if $Loop.button_pressed else _length()
 	var snapshot := chart.duplicate(true)
+	_put_metadata(snapshot)
 	snapshot.title = $SongTitle.text
 	snapshot.bpm = $Bpm.text.to_float()
 	snapshot.offset_ms = $Offset.text.to_int()
@@ -201,10 +228,12 @@ func resume_editing():
 	timeline.display(_cursor())
 
 func request_quit():
+	if $StudioPanel.visible and not _apply_studio(): return
 	if picking != Pick.NONE or $Discard.visible or $Recover.visible or $Error.visible: return
 	_guard(get_tree().quit)
 
 func _show_shortcuts(enabled: bool):
+	_record(false)
 	if enabled:
 		get_viewport().gui_release_focus()
 		timeline.cancel_drag()
@@ -213,6 +242,7 @@ func _show_shortcuts(enabled: bool):
 	$Shortcuts.visible = enabled
 
 func _guard(action: Callable):
+	_record(false)
 	_autosave()
 	if not dirty:
 		action.call()
@@ -262,6 +292,9 @@ func _load_song(index):
 	_offer_recovery(draft_path)
 
 func _setup():
+	_read_metadata(chart)
+	$StudioPanel.hide()
+	_record(false)
 	loading = true
 	$DraftTimer.stop()
 	draft_path = _draft_name()
@@ -341,6 +374,7 @@ func _write_draft():
 	for i in 4:
 		Store.encode(snapshot,i,patterns[i])
 		Store.encode_holds(snapshot,i,endings[i])
+	_put_metadata(snapshot)
 	file.set_value("edit","chart",snapshot)
 	file.set_value("edit","ratings",ratings)
 	file.set_value("edit","grids",grids)
@@ -387,6 +421,7 @@ func _recover():
 		pending_cover = draft.get_value("edit","cover")
 		if not pending_cover.is_empty(): $Artwork.texture = Store.image(pending_cover)
 	var snapshot: Dictionary = draft.get_value("edit","chart")
+	_read_metadata(snapshot)
 	for i in 4:
 		patterns[i] = Store.decode(snapshot,i)
 		endings[i] = Store.holds(snapshot,i)
@@ -422,6 +457,7 @@ func _sync_audio(auto_align := false):
 	_stop_analysis()
 	timeline.set_waveform({})
 	detected_ms = -1
+	estimate = {}
 	$AutoOffset.disabled = true
 	$AutoOffset.text = "Auto offset"
 	$AutoOffset.tooltip_text = ""
@@ -430,6 +466,7 @@ func _sync_audio(auto_align := false):
 	player.volume_db = editor_level + (-6.0 if is_nan(gain) else gain)
 	align_import = auto_align
 	analysis = Analysis.new()
+	analysis.estimate = true
 	if analysis.begin(player.stream) != OK:
 		player.volume_db = editor_level
 		_stop_analysis()
@@ -461,6 +498,8 @@ func _finish_analysis():
 		player.volume_db = editor_level + data.gain_db
 	timeline.set_waveform(data)
 	detected_ms = data.onset
+	estimate = data.estimate
+	if $StudioPanel.visible: _show_estimate()
 	$AutoOffset.disabled = detected_ms < 0
 	$AutoOffset.text = "Auto offset" if detected_ms >= 0 else "No onset detected"
 	if detected_ms >= 0:
@@ -481,6 +520,7 @@ func _apply_onset():
 	if not player.playing: seek(_offset())
 
 func _choose(kind: Pick):
+	_record(false)
 	if picking != Pick.NONE: return
 	picking = kind
 	player.stop()
@@ -547,9 +587,10 @@ func _offset() -> float:
 	return maxf(0.0, $Offset.text.to_float() / 1000.0)
 
 func _cursor() -> float:
-	return (play_time - _offset()) / _seconds()
+	return tempo.tick_at(play_time)
 
 func set_level(index: int):
+	_record(false)
 	timeline.cancel_drag()
 	timeline.selection.clear()
 	_cancel_scroll()
@@ -559,6 +600,7 @@ func set_level(index: int):
 	_refresh()
 
 func set_grid(d: int):
+	_record(false)
 	timeline.cancel_drag()
 	_cancel_scroll()
 	division = d
@@ -657,12 +699,14 @@ func _key_note(lane: int):
 	edit_cell(tick, lane, -1 if lane in patterns[level].get(tick, []) else tick)
 
 func undo():
+	_record(false)
 	if undo_stack.is_empty(): return
 	var op = undo_stack.pop_back()
 	redo_stack.append(op)
 	_restore(op, op.before)
 
 func redo():
+	_record(false)
 	if redo_stack.is_empty(): return
 	var op = redo_stack.pop_back()
 	undo_stack.append(op)
@@ -672,6 +716,10 @@ func _restore(op, value):
 	timeline.cancel_drag()
 	player.stop()
 	_cancel_scroll()
+	if op.has("metadata"):
+		metadata = value.duplicate(true)
+		_changed("")
+		return
 	if op.has("rating"):
 		editing_field = ""
 		ratings[op.rating] = value
@@ -706,6 +754,11 @@ func _refresh():
 		get_node("Level"+str(i)).set_pressed_no_signal(i == level)
 	for d in GRIDS:
 		get_node("Grid"+str(d)).set_pressed_no_signal(d == division)
+	tempo = Tempo.new(clampf($Bpm.text.to_float(),1,999),_offset(),metadata.get("bpm_changes",[]))
+	timeline.tempo = tempo
+	$Density.analyze(patterns[level],endings[level],tempo,_length())
+	$Studio.text = "Song tools    /    %d flags" % $Density.issues.size()
+	$Studio.tooltip_text = $Density.summary
 	timeline.configure(patterns[level], endings[level], level == 3, division, _seconds(), _offset(), _length())
 	timeline.display(_cursor())
 
@@ -716,7 +769,7 @@ func _stop_audition():
 func _audition(at: float):
 	_stop_audition()
 	if not $Scrub.button_pressed or not audition.stream or at < 0 or at >= _length(): return
-	var duration := clampf(timeline.stride * _seconds() / player.pitch_scale, 0.09, 0.25)
+	var duration := clampf((tempo.seconds(_cursor()+timeline.stride)-play_time) / player.pitch_scale, 0.09, 0.25)
 	audition.pitch_scale = player.pitch_scale
 	audition.volume_db = player.volume_db
 	audition.play(at)
@@ -781,6 +834,7 @@ func _toggle_loop():
 		seek(loop_a)
 
 func _on_finished():
+	_record(false)
 	if not visible or player.playing: return
 	if $Loop.button_pressed:
 		play_time = loop_a
@@ -789,6 +843,7 @@ func _on_finished():
 		seek(_length())
 
 func toggle_play():
+	if player.playing: _record(false)
 	if not player.stream: return
 	timeline.cancel_drag()
 	_settle()
@@ -804,6 +859,7 @@ func toggle_play():
 	timeline.display(_cursor())
 
 func seek(seconds: float):
+	_record(false)
 	_cancel_scroll()
 	play_time = clampf(seconds, 0, _length())
 	last_cue_tick = ceili(_cursor() - 0.000001) - 1
@@ -813,7 +869,7 @@ func seek(seconds: float):
 	timeline.display(_cursor())
 
 func _seek_tick(tick: int):
-	seek(_offset() + tick * _seconds())
+	seek(tempo.seconds(tick))
 	if not player.playing: _audition(play_time)
 
 func _cancel_scroll():
@@ -824,11 +880,12 @@ func _cancel_scroll():
 
 func _settle():
 	if scrolling:
-		play_time = _offset() + destination * _seconds()
+		play_time = tempo.seconds(destination)
 		timeline.display(destination)
 	_cancel_scroll()
 
 func _scroll(steps: float, by_bar := false):
+	_record(false)
 	if not player.stream or timeline.last_tick < 0: return
 	if player.playing: player.stop()
 	var from := destination if scrolling else _cursor()
@@ -837,11 +894,11 @@ func _scroll(steps: float, by_bar := false):
 	# Pressing an arrow between two lines always lands on the next line.
 	if not by_bar and absf(steps) == 1.0:
 		target = (floorf(from / stride + 0.00001) + 1 if steps > 0 else ceilf(from / stride - 0.00001) - 1) * stride
-	destination = clampf(target, -_offset() / _seconds(), timeline.last_tick)
+	destination = clampf(target, tempo.tick_at(0), timeline.last_tick)
 	if is_equal_approx(from, destination): return
 	scrolling = true
 	if timeline.drag_lane >= 0: timeline.dragging = true
-	_audition(_offset() + destination * _seconds())
+	_audition(tempo.seconds(destination))
 
 func _clock(seconds: float):
 	var t := floori(seconds * 100)
@@ -854,12 +911,13 @@ func _process(delta):
 	if direction:
 		repeat_delay -= delta
 		if repeat_delay <= 0:
-			repeat_delay = clampf(timeline.stride * _seconds() / player.pitch_scale,0.045,0.25)
+			repeat_delay = clampf((tempo.seconds(_cursor()+timeline.stride)-play_time) / player.pitch_scale,0.045,0.25)
 			_scroll(direction)
 	if player.playing:
 		var position_now := player.get_playback_position() + (AudioServer.get_time_since_last_mix() - latency) * player.pitch_scale
 		play_time = clampf(position_now, play_time, _length())
 		if $Loop.button_pressed and play_time >= loop_b:
+			_record(false)
 			play_time = loop_a
 			player.play(play_time)
 		_cues()
@@ -869,7 +927,7 @@ func _process(delta):
 		if absf(destination - cursor) * timeline.scale_y < 0.2:
 			cursor = destination
 			scrolling = false
-		play_time = _offset() + cursor * _seconds()
+		play_time = tempo.seconds(cursor)
 		timeline.display(cursor)
 	var tick := floori(_cursor() + 0.00001)
 	$Position.text = "INTRO" if tick < 0 else "BAR  %03d      BEAT  %d" % [tick / BAR + 1, (tick % BAR) / (BAR / 4) + 1]
@@ -879,9 +937,13 @@ func _process(delta):
 	$Play.text = "Pause" if player.playing else "Play"
 	$Time.text = _clock(play_time)
 	$Seek.set_value_no_signal(play_time)
+	if $Density.head != play_time:
+		$Density.head = play_time
+		$Density.queue_redraw()
 
 func _notification(what):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		_record(false)
 		timeline.cancel_drag()
 		_cancel_scroll()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready() and visible:
@@ -892,7 +954,7 @@ func fail(message: String):
 	$Error.popup_centered()
 
 func _autosave():
-	if not visible or not dirty or picking != Pick.NONE or $Discard.visible or $Error.visible: return
+	if recording or not visible or not dirty or picking != Pick.NONE or $Discard.visible or $Error.visible: return
 	# Keep the audio and cover pickers available while a new song is being set up.
 	if selected < 0 and patterns.all(func(p): return p.is_empty()): return
 	save(true)
@@ -904,6 +966,7 @@ func _save_error(message: String, automatic: bool):
 	if not automatic: fail(message)
 
 func save(automatic := false):
+	if not automatic: _record(false)
 	$Autosave.stop()
 	if not player.stream: return _save_error("Choose an audio file first.", automatic)
 	if $SongTitle.text.strip_edges().is_empty(): return _save_error("Enter a song title.", automatic)
@@ -925,7 +988,9 @@ func save(automatic := false):
 		numbers.append(text.to_int())
 	if numbers.max() > 0: output.chart_levels = numbers
 	else: output.erase("chart_levels")
-	var limit := ceili((_length() - _offset()) / _seconds() - 0.000001)
+	_put_metadata(output)
+	var save_tempo := Tempo.new(output.bpm,_offset(),output.get("bpm_changes",[]))
+	var limit := ceili(save_tempo.tick_at(_length()) - 0.000001)
 	for i in 4:
 		for tick in patterns[i]:
 			var last: int = tick
@@ -935,7 +1000,7 @@ func save(automatic := false):
 				if not automatic:
 					player.stop()
 					_cancel_scroll()
-					play_time = _offset() + tick * _seconds()
+					play_time = save_tempo.seconds(tick)
 					set_level(i)
 				return _save_error("Some notes fall beyond the audio. Adjust BPM or offset, or remove red notes.", automatic)
 		if patterns[i] != Store.decode(chart, i):
@@ -975,6 +1040,19 @@ func save(automatic := false):
 
 func _input(event):
 	if not visible: return
+	if recording and event is InputEventMouseButton and event.pressed and not $Record.get_global_rect().has_point(event.position):
+		_record(false)
+	if $StudioPanel.visible:
+		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+			$StudioPanel.hide()
+			get_viewport().set_input_as_handled()
+		return
+	if recording and event is InputEventKey and not event.echo and event.keycode in EDIT_KEYS and not event.ctrl_pressed:
+		_live(EDIT_KEYS.find(event.keycode),event.pressed)
+		get_viewport().set_input_as_handled()
+		return
+	if recording and event is InputEventKey and event.pressed and event.keycode not in [KEY_F8,KEY_SPACE] and not event.echo:
+		_record(false)
 	if $Shortcuts.visible:
 		if event is InputEventKey:
 			if event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
@@ -1001,6 +1079,10 @@ func _input(event):
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	if event.ctrl_pressed and event.keycode == KEY_S: save()
 	elif event.keycode == KEY_F5: _test()
+	elif event.keycode == KEY_F8: _record(not recording)
+	elif event.alt_pressed and event.keycode in [KEY_LEFT,KEY_RIGHT] and not focus is LineEdit:
+		var n := 10 if event.shift_pressed else 5 if event.ctrl_pressed else 1
+		_set_offset(maxi(0,$Offset.text.to_int()+n*(1 if event.keycode==KEY_RIGHT else -1)))
 	elif event.keycode == KEY_ESCAPE:
 		if timeline.drag_lane >= 0: timeline.cancel_drag()
 		elif focus is LineEdit: focus.release_focus()
@@ -1036,3 +1118,163 @@ func _input(event):
 		_scroll(1 if event.keycode == KEY_UP else -1)
 	else: return
 	get_viewport().set_input_as_handled()
+
+func _read_metadata(source: Dictionary):
+	metadata = {}
+	for field in META + ["bpm_changes"]:
+		if source.has(field): metadata[field] = source[field]
+	metadata = metadata.duplicate(true)
+
+func _put_metadata(target: Dictionary):
+	for field in META + ["bpm_changes"]:
+		if metadata.has(field): target[field] = metadata[field]
+		else: target.erase(field)
+
+func _open_studio():
+	_record(false)
+	_settle()
+	player.stop()
+	timeline.cancel_drag()
+	get_viewport().gui_release_focus()
+	for i in META.size(): sheet.get_node(FIELDS[i]).text = str(metadata.get(META[i],""))
+	if metadata.has("preview_ms"): sheet.get_node("Preview").text = str(int(metadata.preview_ms))
+	staged_changes = metadata.get("bpm_changes",[]).duplicate(true)
+	sheet.get_node("Tick").text = str(roundi(_cursor()/timeline.stride)*timeline.stride)
+	sheet.get_node("BPM").text = $Bpm.text
+	sheet.get_node("File").text = $Filename.text
+	_refresh_changes()
+	_show_estimate()
+	sheet.get_node("Summary").text = $Density.summary
+	var list: ItemList = sheet.get_node("Issues")
+	list.clear()
+	for issue in $Density.issues: list.add_item(issue.text)
+	if list.item_count: list.select(0)
+	sheet.get_node("Seek").disabled = list.item_count == 0
+	$StudioPanel.show()
+
+func _show_estimate():
+	var list: ItemList = sheet.get_node("Onsets")
+	list.clear()
+	sheet.get_node("Guess").text = "Analyzing…" if analysis else "No beat detected"
+	if estimate.is_empty(): return
+	sheet.get_node("Guess").text = "EST. %.1f BPM   /   ONSETS" % estimate.bpm
+	for t in estimate.onsets: list.add_item("%d ms" % t)
+
+func _set_offset(ms: int):
+	if not player.stream or ms >= _length()*1000: return
+	align_import = false
+	undo_stack.append({"offset":true,"before":$Offset.text,"after":str(ms)})
+	redo_stack.clear()
+	$Offset.text = str(ms)
+	_sync_fields()
+	_changed("")
+	seek(_offset())
+
+func _choose_onset(index: int):
+	if not _apply_studio(): return
+	_set_offset(estimate.onsets[index])
+
+func _refresh_changes():
+	var list: ItemList = sheet.get_node("Changes")
+	list.clear()
+	for c in staged_changes:
+		list.add_item("Tick %d     /     %.3f BPM" % [c.tick,c.bpm])
+
+func _add_tempo():
+	var tick: String = sheet.get_node("Tick").text
+	var bpm: String = sheet.get_node("BPM").text
+	if not tick.is_valid_int() or tick.to_int()<=0 or tick.to_int()>2147483647 or not bpm.is_valid_float() or bpm.to_float()<1 or bpm.to_float()>999:
+		return fail("Use a positive tick and BPM from 1 to 999.")
+	var trial := staged_changes.duplicate(true)
+	trial = trial.filter(func(c): return c.tick!=tick.to_int())
+	trial.append({"tick":tick.to_int(),"bpm":bpm.to_float()})
+	trial.sort_custom(func(a,b): return a.tick<b.tick)
+	if not Tempo.valid(trial): return fail("Up to 63 BPM changes are supported.")
+	staged_changes = trial
+	_refresh_changes()
+
+func _remove_tempo():
+	var items = sheet.get_node("Changes").get_selected_items()
+	if items.size():
+		staged_changes.remove_at(items[0])
+		_refresh_changes()
+
+func _seek_issue():
+	var items = sheet.get_node("Issues").get_selected_items()
+	if items.is_empty(): return
+	var time: float = $Density.issues[items[0]].at
+	if _apply_studio(): seek(time)
+
+func _apply_studio() -> bool:
+	var updated := {}
+	for i in META.size():
+		var value: String = sheet.get_node(FIELDS[i]).text.strip_edges()
+		if value.is_empty(): continue
+		if META[i]=="preview_ms":
+			if not value.is_valid_int() or value.to_int()<0 or value.to_int()>=_length()*1000:
+				fail("Preview must be inside the song, in milliseconds.")
+				return false
+			updated.preview_ms = value.to_int()
+		else: updated[META[i]] = value
+	if staged_changes.size(): updated.bpm_changes = staged_changes.duplicate(true)
+	if metadata!=updated:
+		undo_stack.append({"metadata":true,"before":metadata,"after":updated})
+		redo_stack.clear()
+		metadata = updated
+		_changed("")
+	$StudioPanel.hide()
+	return true
+
+func _record(enable: bool):
+	if not is_node_ready(): return
+	$Record.set_pressed_no_signal(enable and player.stream!=null)
+	if recording==enable or (enable and not player.stream): return
+	if enable:
+		get_viewport().gui_release_focus()
+		timeline.cancel_drag()
+		if not player.playing: toggle_play()
+		take_level = level
+		take_time = play_time
+		take = {}
+		pressed_at.clear()
+		recording = true
+		$Record.text = "■ STOP"
+		$Record.modulate = Color("ff9588")
+		$Studio.disabled = true
+		$Record.tooltip_text = "Stop recording and place all notes"
+	else:
+		for lane in pressed_at.keys(): _live(lane,false)
+		recording = false
+		$Record.text = "REC"
+		$Record.modulate = Color.WHITE
+		$Studio.disabled = false
+		$Record.tooltip_text = "Live recording  /  F8"
+		if not take.is_empty() and take_level==level:
+			var current := play_time
+			play_time = take_time
+			_batch({},take)
+			play_time = current
+			timeline.display(_cursor())
+		take = {}
+		if dirty: $Autosave.start()
+
+func _live(lane: int, down: bool):
+	if lane>=4 and level!=3: return
+	var t := play_time
+	if player.playing:
+		t = maxf(t,player.get_playback_position() + (AudioServer.get_time_since_last_mix()-latency)*player.pitch_scale)
+	t -= record_offset_ms/1000.0*player.pitch_scale
+	var tick := roundi(tempo.tick_at(t)/timeline.stride)*int(timeline.stride)
+	if down:
+		if tick>=0 and tick<timeline.limit: pressed_at[lane] = [tick,t]
+	elif pressed_at.has(lane):
+		var start: int = pressed_at[lane][0]
+		var last := start if t-pressed_at[lane][1]<0.15 else clampi(tick,start,timeline.limit-1)
+		pressed_at.erase(lane)
+		if not timeline.can_place(start,lane,last) or lane in patterns[level].get(start,[]):
+			return _notice("Skipped overlap")
+		for k in take:
+			if k.y==lane and start<=take[k] and last>=k.x: return _notice("Skipped overlap")
+		take[Vector2i(start,lane)] = last
+		$Record.text = "■   %d" % take.size()
+		_notice("REC   %d" % take.size())

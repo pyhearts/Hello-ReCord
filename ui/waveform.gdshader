@@ -4,14 +4,21 @@ render_mode unshaded;
 // One texel per 4 ms. Red stores peak amplitude, green stores RMS.
 uniform sampler2D envelope : filter_nearest, repeat_disable;
 uniform int bin_count;
-uniform float top_bin;
-uniform float bins_per_pixel;
+uniform vec3 segments[64];
+uniform int segment_count;
 uniform float height_px;
 uniform vec4 outer : source_color = vec4(0.49, 0.79, 0.67, 0.28);
 uniform vec4 inner : source_color = vec4(0.68, 0.88, 0.56, 0.36);
 
 void fragment() {
-	float pos = top_bin - UV.y * height_px * bins_per_pixel;
+	float y = UV.y * height_px;
+	vec3 seg = segments[0];
+	for (int j=1; j<segment_count; j++) {
+		if (segments[j].x < y) { break; }
+		seg = segments[j];
+	}
+	float bins_per_pixel = seg.z;
+	float pos = seg.y + (seg.x-y)*bins_per_pixel;
 	int first = int(floor(pos - bins_per_pixel * 0.5));
 	int last = int(floor(pos + bins_per_pixel * 0.5));
 	vec2 amp = vec2(0.0);

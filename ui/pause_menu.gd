@@ -27,6 +27,12 @@ func present(is_result: bool, cover: Texture2D, song: String, info: String,
 	for i in counts.size():
 		$Card.get_node("Value" + str(i+1)).text = str(counts[i])
 	resume_button.visible = not is_result
+	$Card/Inspect.visible = is_result
+	$Card/Practice.visible = is_result
+	$Card/Trend.mouse_filter = Control.MOUSE_FILTER_STOP if is_result else Control.MOUSE_FILTER_IGNORE
+	$Card/Cover.size.y = 276 if is_result else 326
+	$Card/Cover.size.x = $Card/Cover.size.y
+	$Card/Cover.position.x = 67 if is_result else 42
 	restart_button.get_node("Key").text = "ENTER" if is_result else "R"
 	select_button.get_node("Key").text = "ESC" if is_result else "Q"
 	show()
@@ -54,7 +60,7 @@ func stats(accuracy: float, fast: int, slow: int, mean: float, diff: int, scores
 	$Card/Delta.text = "PERSONAL BEST    %+d" % diff if final else ""
 	var clear := ""
 	if final and misses == 0:
-		clear = "ALL PERFECT+" if accuracy == 100.0 else "FULL COMBO"
+		clear = "ALL PERFECT+" if accuracy == 100.0 else "ALL PERFECT" if int($Card/Value3.text)+int($Card/Value4.text)==0 else "FULL COMBO"
 	$Card/ResultStats.text = "ACCURACY   %.2f%%      %s" % [accuracy,clear]
 	$Card/TimingStats.text = "FAST  %d     SLOW  %d     AVG  %+.1f ms" % [fast,slow,mean]
 	for i in bins.size():

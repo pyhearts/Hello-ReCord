@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Tempo = preload("res://core/tempo_map.gd")
 const AUDIO = ["ogg", "mp3", "wav"]
 const COVERS = ["png", "jpg", "jpeg", "webp", "svg"]
 const DEFAULT_COVER = preload("res://ui/record.svg")
@@ -116,7 +117,13 @@ static func revision(chart: Dictionary, level: int) -> String:
 	for tick in notes:
 		for lane in notes[tick]:
 			events.append([tick, lane, tails.get(Vector2i(tick,lane), tick)])
-	return JSON.stringify([float(chart.bpm), float(chart.get("offset_ms",0)), events]).sha256_text()
+	var basis := [float(chart.bpm), float(chart.get("offset_ms",0)), events]
+	if not chart.get("bpm_changes",[]).is_empty():
+		for change in chart.bpm_changes: basis.append([int(change.tick),float(change.bpm)])
+	return JSON.stringify(basis).sha256_text()
+
+static func has_fx(chart: Dictionary, index: int) -> bool:
+	return index == 3 and ("A" in chart.charts[index] or "B" in chart.charts[index])
 
 static func rating(chart: Dictionary,level: int) -> int:
 	var levels = chart.get("chart_levels",[])
@@ -238,6 +245,10 @@ static func encode(chart: Dictionary, level: int, notes: Dictionary):
 static func valid(chart) -> bool:
 	if not chart is Dictionary or not chart.get("title") is String or chart.title.strip_edges().is_empty(): return false
 	if typeof(chart.get("bpm")) not in [TYPE_INT,TYPE_FLOAT] or chart.bpm < 1 or chart.bpm > 999: return false
+	if not Tempo.valid(chart.get("bpm_changes",[])): return false
+	for key in ["artist","charter","tags","description","chart_status"]:
+		if not chart.get(key,"") is String: return false
+	if typeof(chart.get("preview_ms",0)) not in [TYPE_INT,TYPE_FLOAT] or chart.get("preview_ms",0)<0: return false
 	if not chart.get("charts") is Array or chart.charts.size() != 4: return false
 	if typeof(chart.get("offset_ms",0)) not in [TYPE_FLOAT,TYPE_INT] or chart.get("offset_ms",0) < 0: return false
 	if chart.get("tint") != null and not chart.tint is String: return false

@@ -307,3 +307,11 @@ text = "SLOW"
 horizontal_alignment = 2
 vertical_alignment = 1
 mouse_filter = 2
+
+[node name="Mean" type="ColorRect" parent="."]
+offset_left = 148
+offset_top = 16
+offset_right = 151
+offset_bottom = 21
+mouse_filter = 2
+color = Color(1,1,1,0.85)

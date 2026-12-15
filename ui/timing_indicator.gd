@@ -1,13 +1,21 @@
 extends Control
 
-const ACTIVE_ALPHA := 0.70
+var limit := 10
+
+func colors(early: Color, late: Color):
+	$Fast.add_theme_color_override("font_color",early)
+	$Slow.add_theme_color_override("font_color",late)
+	$Early.color = Color(early,0.62)
+	$Late.color = Color(late,0.62)
+
+var opacity := 0.70
 const IDLE_ALPHA := 0.34
 var animation: Tween
 var history: Array[Dictionary] = []
 
 func clear() -> void:
 	history.clear()
-	modulate.a = IDLE_ALPHA
+	modulate.a = IDLE_ALPHA * opacity / 0.7
 	if animation:
 		animation.kill()
 	$Marker.hide()
@@ -23,6 +31,7 @@ func show_offset(seconds: float, hit_window: float, color: Color) -> void:
 	_record(x, color)
 	$Marker.position.x = roundf(x - $Marker.size.x * 0.5)
 	$Marker.show()
+	$Marker.modulate = color
 	$Offset.text = "%+d ms" % ms if ms != 0 else "0 ms"
 	$Fast.modulate.a = 1.0 if ms < 0 else 0.55
 	$Slow.modulate.a = 1.0 if ms > 0 else 0.55
@@ -37,25 +46,48 @@ func show_miss(color: Color) -> void:
 	$Slow.modulate.a = 0.65
 	_highlight(false)
 
+func represent(grade: int, error: float, window: float, color: Color):
+	if grade == 4:
+		$Marker.hide()
+		$Offset.text = "MISS"
+		$Fast.modulate.a = 0.65
+		$Slow.modulate.a = 0.65
+	else:
+		$Marker.show()
+		$Marker.position.x = (1.0+clampf(error/window,-1,1))*size.x/2-$Marker.size.x/2
+		$Offset.text = "%+d ms" % roundi(error*1000)
+		$Fast.modulate.a = 1 if error < 0 else 0.55
+		$Slow.modulate.a = 1 if error > 0 else 0.55
+		$Marker.modulate = color
+
 func _highlight(show_marker: bool) -> void:
 	if animation: animation.kill()
-	modulate.a = ACTIVE_ALPHA
+	modulate.a = opacity
 	animation = create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if show_marker:
 		animation.tween_property($Marker, "scale:y", 1.0, 0.11).from(1.18)
-	animation.tween_property(self, "modulate:a", IDLE_ALPHA, 0.32).set_delay(0.55)
+	animation.tween_property(self, "modulate:a", IDLE_ALPHA * opacity / 0.7, 0.32).set_delay(0.55)
 
 func _record(x: float, color: Color) -> void:
 	history.append({"x": x, "color": color})
-	if history.size() > $Grades.get_child_count():
+	if history.size() > limit:
 		history.pop_front()
 	_refresh_history()
 
 func _refresh_history() -> void:
+	var total := 0.0
+	var hits := 0
+	for sample in history:
+		if sample.x >= 0:
+			total += sample.x
+			hits += 1
+	$Mean.visible = hits >= 2
+	$Mean.position.x = total/maxi(1,hits)-1.5
 	var capacity := $Grades.get_child_count()
 	for i in capacity:
 		var tick := $History.get_child(i) as ColorRect
 		var grade := $Grades.get_child(i) as ColorRect
+		grade.visible = i>=capacity-limit
 		var index := i - (capacity - history.size())
 		tick.hide()
 		if index < 0:

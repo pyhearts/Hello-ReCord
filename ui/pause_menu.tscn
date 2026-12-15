@@ -3,6 +3,8 @@
 [ext_resource type="Script" path="res://ui/pause_menu.gd" id="menu"]
 [ext_resource type="Texture2D" path="res://ui/record.svg" id="art0"]
 
+[ext_resource type="Script" path="res://ui/result_graph.gd" id="graph"]
+
 [sub_resource type="SystemFont" id="body"]
 font_names = PackedStringArray("Segoe UI", "Arial")
 font_weight = 650
@@ -541,13 +543,14 @@ mouse_filter = 2
 vertical_alignment = 1
 theme_override_colors/font_color = Color(0.68,0.77,0.74,1)
 
+
 [node name="Trend" type="Control" parent="Card"]
 offset_left = 434
 offset_top = 173
 offset_right = 900
 offset_bottom = 188
-mouse_filter = 2
-
+mouse_default_cursor_shape = 2
+tooltip_text = "Practice this section"
 [node name="Bin0" type="ColorRect" parent="Card/Trend"]
 offset_left = 0
 offset_top = 0
@@ -739,3 +742,63 @@ offset_right = 452
 offset_bottom = 15
 mouse_filter = 2
 color = Color(0.2,0.28,0.28,1)
+
+[node name="Inspect" type="Button" parent="Card"]
+offset_left = 42
+offset_top = 330
+offset_right = 200
+offset_bottom = 370
+text = "Details"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("idle")
+theme_override_styles/hover = SubResource("hover")
+
+[node name="Practice" type="Button" parent="Card"]
+offset_left = 210
+offset_top = 330
+offset_right = 368
+offset_bottom = 370
+text = "Practice"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_styles/normal = SubResource("idle")
+theme_override_styles/hover = SubResource("hover")
+
+[node name="Detail" type="ColorRect" parent="Card"]
+offset_left = 32
+offset_top = 32
+offset_right = 412
+offset_bottom = 478
+color = Color(0.09,0.145,0.15,1)
+visible = false
+
+
+[node name="Breakdown" type="Label" parent="Card/Detail"]
+offset_left = 16
+offset_top = 4
+offset_right = 366
+offset_bottom = 218
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+
+
+[node name="Graph" type="Control" parent="Card/Detail"]
+offset_left = 16
+offset_top = 222
+offset_right = 364
+offset_bottom = 377
+mouse_filter = 2
+script = ExtResource("graph")
+[node name="Back" type="Button" parent="Card/Detail"]
+offset_left = 16
+offset_top = 395
+offset_right = 362
+offset_bottom = 432
+text = "Back"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+

@@ -1,11 +1,13 @@
 extends RefCounted
 
+const Estimate = preload("res://core/beat_estimate.gd")
 const BINS_PER_SECOND := 250
 const BLOCK_BINS := 25
 const TARGET_DB := -18.0
 const CACHE_PATH := "user://song_levels.cfg"
 static var levels: ConfigFile
 var thread := Thread.new()
+var estimate := false
 var cancel := Semaphore.new()
 
 # Reuse the level across the menu, gameplay and editor without touching chart data.
@@ -68,7 +70,7 @@ func _analyze(decoder: AudioStreamPlayback, length: float, rate: int) -> Diction
 			rms.append(sqrt(sum / (last - first)))
 			maximum = maxf(maximum, rms[-1])
 	decoder.stop()
-	return {"peaks":peaks, "rms":rms, "peak":max_peak, "onset":_detect(rms, maximum),
+	return {"estimate":Estimate.estimate(rms) if estimate and not cancel.try_wait() else {}, "peaks":peaks, "rms":rms, "peak":max_peak, "onset":_detect(rms, maximum),
 		"gain_db":_gain_db(rms, channel_peak)}
 
 # Use one gain per song so the dynamics inside the track stay intact.

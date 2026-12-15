@@ -3,7 +3,28 @@ extends Control
 const NOTE = preload("res://ui/note.tscn")
 const HOLD_BODY = preload("res://ui/hold_body.tscn")
 const FX_NOTE = preload("res://ui/fx_note.tscn")
-const SPARK = preload("res://ui/spark.tscn")
+const Rules = preload("res://core/judgement.gd")
+const RunStats = preload("res://core/run_stats.gd")
+const Tempo = preload("res://core/tempo_map.gd")
+var stats := RunStats.new()
+var visual_ms := 0
+var auto := false
+var lane_mode := 0
+var audio_done := false
+var chord := {}
+var free_bars := [[],[],[],[]]
+var has_fx := false
+var practice := false
+var practice_from := 0.0
+var practice_to := 0.0
+var song_tempo: Tempo
+var segment := -1
+var run_first := 0.0
+var run_last := 0.0
+var end_clock := 0.0
+@onready var effects = $Game/Highway/Effects
+@onready var mode_label = $Game/Left/Modifiers
+
 
 const Store = preload("res://song_store.gd")
 const Analysis = preload("res://ui/audio_analysis.gd")
@@ -16,7 +37,7 @@ var prefs_dirty := false
 var prefs_delay := 0.0
 @onready var settings = $Settings
 const GRADES = ["PERFECT+", "PERFECT", "GREAT", "GOOD", "MISS"]
-const HIT_WINDOW := 0.15
+const HIT_WINDOW := Rules.WINDOW
 const CENTER_ROW := 2
 const SCROLL_RATE := 26.0
 # Keep the original time on screen at 1x when repositioning the judgment line.
@@ -119,6 +140,12 @@ func _ready():
 	config.load("user://records.cfg")
 	$ChartEditor.playtest.connect(_test_chart)
 	settings.setup(config)
+	$PauseMenu/Card/Inspect.pressed.connect(_inspect)
+	$PauseMenu/Card/Practice.pressed.connect(_practice_section)
+	$PauseMenu/Card/Detail/Back.pressed.connect(func(): $PauseMenu/Card/Detail.hide())
+	$PauseMenu/Card/Trend.gui_input.connect(_pick_section)
+	music.finished.connect(func(): audio_done = state == PLAY)
+	$Menu/PlayMode.pressed.connect(_cycle_mode)
 	settings.applied.connect(_apply_settings)
 	$Menu/Options.pressed.connect(func():
 		settings.speed.value = roundi(speed*10)
@@ -140,6 +167,26 @@ func _apply_settings():
 	bindings = settings.keys.duplicate()
 	speed = settings.speed.value / 10.0
 	offset_ms = int(settings.offset.value)
+	visual_ms = int(settings.visual.value)
+	$ChartEditor.record_offset_ms = offset_ms
+	effects.strength = settings.fx.value / 100.0
+	timing.limit = int(settings.get_node("Display/History").value)
+	timing.colors(settings.get_node("Display/Early").color,settings.get_node("Display/Late").color)
+	timing.opacity = settings.indicator.value / 100.0
+	timing.visible = timing.opacity > 0
+	timing.get_node("Offset").visible = settings.get_node("Display/OffsetText").button_pressed
+	timing.position.y = settings.indicator_y.value
+	board.get_node("Feedback").position.y = settings.judge_y.value
+	$Game/Highway/Cover.size.y = settings.cover.value
+	strike_y = 518.0 - settings.lift.value
+	$Game/Highway/Line.position.y = strike_y-2
+	travel_distance = strike_y-note_area.position.y
+	for i in 6:
+		key_rest_y[i] = (566.0 if i<4 else 618.0) - settings.lift.value
+		key_nodes[i].position.y = key_rest_y[i]
+	note_area.size.y = strike_y + 48.0
+	lane_mode = settings.layout_mode_index()
+	$Game/Dim.color.a = settings.dim.value/100.0
 	for lane in 6:
 		var label: String = settings.label(lane)
 		var node: Label = key_nodes[lane].get_node("Label")
@@ -155,6 +202,7 @@ func _fallback() -> bool:
 	return bindings[5] == KEY_ALT and not KEY_K in bindings
 
 func _save_preferences():
+	settings.persist(config)
 	config.set_value("play","keys",bindings)
 	config.set_value("play","offset",offset_ms)
 	config.set_value("play","speed",speed)
@@ -183,7 +231,7 @@ func _filter(id: String):
 	catalog = []
 	for entry in all_songs:
 		if $Menu/Sort.selected == 3 and not config.get_value("favorites",entry.id.sha256_text(),false): continue
-		if query.is_empty() or query in (entry.chart.title + " " + entry.chart.get("genre","")).to_lower():
+		if query.is_empty() or query in (entry.chart.title + " " + entry.chart.get("genre","")+" "+entry.chart.get("artist","")+" "+entry.chart.get("tags","")+" "+entry.chart.get("charter","")).to_lower():
 			catalog.append(entry)
 	if $Menu/Sort.selected == 1:
 		catalog.sort_custom(func(a,b): return a.chart.title.naturalnocasecmp_to(b.chart.title) < 0)
@@ -257,6 +305,8 @@ func show_screen(screen):
 		reveal.tween_property(chart_info,"modulate:a",1.0,0.28).from(0.0)
 
 func menu():
+	practice = false
+	$PauseMenu/Card/Detail.hide()
 	state = MENU
 	music.stop()
 	music.stream_paused = false
@@ -300,6 +350,10 @@ func _layout_rows(reset := false):
 			var item: Dictionary = catalog[index]
 			row.get_node("Song").text = item.chart.title
 			row.get_node("Tag").text = item.chart.get("genre","CUSTOM")
+			var mark := 0
+			for i in 4:
+				if Store.count(item.chart,i): mark = maxi(mark,config.get_value("marks",_revision_key(item,i),0))
+			if mark>0: row.get_node("Tag").text += "    /    " + RunStats.MARKS[mini(5,mark)]
 			row.get_node("Number").text = "%02d" % (index+1)
 			row.get_node("Thumb").texture = Store.artwork(item)
 			row.modulate = Color.WHITE
@@ -324,6 +378,7 @@ func select_track(step := 0):
 	var empty := catalog.is_empty()
 	chart_info.visible = not empty
 	deck.visible = not empty
+	$Menu/Artist.visible = not empty
 	$Menu/Start.visible = not empty
 	library.get_node("Count").text = "%02d    /    %02d" % [0 if empty else track+1,catalog.size()]
 	$Menu/Favorite.disabled = empty
@@ -352,8 +407,15 @@ func select_track(step := 0):
 	music.volume_db = game_level + gain_db
 	var length := music.stream.get_length() if music.stream else 0.0
 	preview_start = minf(32.0*60.0/data.bpm,length*0.25)
+	if data.has("preview_ms") and data.preview_ms < length*1000: preview_start = data.preview_ms / 1000.0
 	deck.get_node("Cover").texture = Store.artwork(entry)
 	deck.get_node("Song").text = data.title
+	deck.get_node("Cover").tooltip_text = data.get("description","")
+	deck.get_node("Cover").mouse_filter = Control.MOUSE_FILTER_PASS
+	var details := PackedStringArray()
+	for key in ["artist","charter","chart_status"]:
+		if not data.get(key,"").is_empty(): details.append(data[key])
+	$Menu/Artist.text = "   /   ".join(details)
 	deck.get_node("CoverTitle").text = data.title.to_upper()
 	deck.get_node("Catalog").text = "HRC    /    %03d" % (track+1)
 	deck.get_node("Metadata").text = "%s      /      %s BPM      /      %s" % [data.get("genre","CUSTOM"),String.num(data.bpm,4),duration(length)]
@@ -433,15 +495,21 @@ func refresh_settings():
 	if difficulty: difficulty.kill()
 	difficulty = motion()
 	$Menu/Speed.text = "%.1f×" % speed
+	has_fx = Store.has_fx(data,level)
+	chart_info.get_node("BestLabel").text = RunStats.MARKS[clampi(config.get_value("marks",record_key(),0),0,5)]
 	chart_info.get_node("Best").text = number(config.get_value("scores",record_key(),0))
 	var count := Store.count(data,level)
 	chart_info.get_node("Notes").text = ("%d NOTES" % count if count else "NO CHART") if music.stream else "AUDIO ERROR"
 	$Menu/Start.modulate.a = 1.0 if count and music.stream else 0.35
-	$Menu/FxTag.visible = level == 3
-	$Menu/Fx.visible = level == 3
+	$Menu/FxTag.visible = has_fx
+	$Menu/Fx.visible = has_fx
 	for i in 4:
 		var tab = tabs[i]
 		var available := Store.count(data,i) > 0
+		var badge: ColorRect = tab.get_node("Mark")
+		var best_mark: int = config.get_value("marks",_revision_key(catalog[track],i),0) if available else 0
+		badge.visible = best_mark>0
+		badge.color = [GRAY,GRAY,LIGHT,Color("64d9ff"),Color("ffbb73"),WHITE][clampi(best_mark,0,5)]
 		tab.modulate.a = 1.0 if available else 0.44
 		var rating := Store.rating(data,i)
 		var suffix := "  %d" % rating if rating else ""
@@ -454,7 +522,7 @@ func refresh_settings():
 	for i in 4: names.append(settings.label(i))
 	$Menu/Controls.clip_text = true
 	$Menu/Controls.text = "   ".join(names)
-	if level == 3:
+	if has_fx:
 		$Menu/Controls.text += "    /    " + settings.label(4) + "   " + settings.label(5) + (" (K)" if _fallback() else "")
 
 func menu_frame(delta):
@@ -492,6 +560,13 @@ func menu_frame(delta):
 	$Menu/Start.position.x = lerpf($Menu/Start.position.x,943 if hover==$Menu/Start else 961,blend)
 	$Menu/Start/Arrow.position.x = 269+4*sin(pulse*0.5)
 
+func _cycle_mode():
+	auto = not auto
+	$Menu/PlayMode.text = "AUTO  •  UNRANKED" if auto else "MANUAL"
+
+func _difficulty_name() -> String:
+	return "SC" if level == 3 and not has_fx else LEVELS[level]
+
 func _test_chart(snapshot: Dictionary, difficulty_index: int, first: float, last: float):
 	if prefs_dirty: _save_preferences()
 	testing = true
@@ -517,6 +592,15 @@ func _return_to_editor():
 func start():
 	if (not testing and catalog.is_empty()) or not music.stream or Store.count(data,level)==0: return
 	state = PLAY
+	audio_done = false
+	stats = RunStats.new()
+	chord.clear()
+	effects.reset()
+	$PauseMenu/Card/Detail.hide()
+	has_fx = Store.has_fx(data,level)
+	var layout := Rules.order(lane_mode if not testing else 0)
+	mode_label.text = ("AUTO   /   UNRANKED" if auto else "PRACTICE   /   UNRANKED" if practice else "")
+	if lane_mode and not testing: mode_label.text += "\n" + ["","MIRROR","RANDOM"][lane_mode]
 	$Game/Countdown.hide()
 	preview.stop()
 	$Menu.hide()
@@ -525,29 +609,36 @@ func start():
 	show_screen($Game)
 	$Game/Left/Cover.texture = $ChartEditor.get_node("Artwork").texture if testing else deck.get_node("Cover").texture
 	$Game/Left/Song.text = data.title
-	$Game/Left/Info.text = ("TEST  /  " if testing else "") + LEVELS[level]
+	$Game/Left/Info.text = ("TEST  /  " if testing else "") + _difficulty_name()
 	for i in [4,5]:
-		board.get_node("Key"+str(i)).modulate.a = 1.0 if level==3 else 0.28
+		board.get_node("Key"+str(i)).modulate.a = 1.0 if has_fx else 0.28
 	$Game/Left/BPM.text = "%s BPM     /     %.1f×" % [String.num(data.bpm,4),speed]
-	for child in board.get_node("Notes").get_children():
-		child.queue_free()
+	for old in active + missed_bars: recycle(old)
 	notes.clear()
 	active.clear()
 	missed_bars.clear()
 	var pattern := Store.decode(data,level)
 	var tails := Store.holds(data,level)
-	var tick_seconds := 240.0 / (float(data.bpm) * Store.TICKS_PER_BAR)
+	var tempo := Tempo.new(data.bpm,data.get("offset_ms",0)/1000.0,data.get("bpm_changes",[]))
+	song_tempo = tempo
+	segment = -1
+	run_first = test_start if testing else practice_from if practice else 0.0
+	run_last = test_end if testing else practice_to if practice else music.stream.get_length()
 	chart_end = 0.0
 	for tick in pattern:
-		var original: float = data.get("offset_ms",0)/1000.0 + tick * tick_seconds
-		if testing and (original < test_start - 0.000001 or original >= test_end - 0.000001): continue
-		var time := original + offset_ms/1000.0
+		var original := tempo.seconds(tick)
+		if original < run_first-0.000001 or original >= run_last-0.000001: continue
 		for lane in pattern[tick]:
-			var end_tick: int = tails.get(Vector2i(tick, lane), tick)
-			var tail: float = time + (end_tick - tick) * tick_seconds
-			if testing: tail = maxf(time,minf(test_end,tail))
-			notes.append({"time":time, "lane":lane, "end":tail})
-			chart_end = maxf(chart_end,notes[-1].end)
+			var tail := minf(run_last,tempo.seconds(tails.get(Vector2i(tick,lane),tick)))
+			var adjust := offset_ms/1000.0
+			notes.append({"raw":original,"time":original+adjust,"lane":layout[lane],"end":tail+adjust,"tick":tick})
+			chart_end = maxf(chart_end,tail)
+	if notes.is_empty() and not testing:
+		menu()
+		return
+	end_clock = maxf(chart_end + maxf(0,offset_ms/1000.0) + HIT_WINDOW,run_last)
+	if testing or practice: end_clock = maxf(minf(run_last,chart_end+1.0),chart_end+maxf(0,offset_ms/1000.0)+HIT_WINDOW)
+	elif run_last-chart_end>15.0: end_clock = chart_end+3.0
 	if notes.is_empty() and testing:
 		_return_to_editor()
 		$ChartEditor.fail("There are no notes in this section.")
@@ -564,8 +655,8 @@ func start():
 	points = 0
 	combo = 0
 	peak = 0
-	var first := test_start if testing else 0.0
-	lead_in = maxf(0.0,1.5 + first - notes[0].time)
+	var first := run_first
+	lead_in = maxf(0.0,maxf(1.5,NOTE_TRAVEL_SECONDS/speed) + first - minf(notes[0].time,notes[0].raw + visual_ms/1000.0))
 	clock = first - lead_in
 	display_score = 0
 	counts.fill(0)
@@ -577,7 +668,7 @@ func start():
 	latency = AudioServer.get_output_latency()
 	music.stop()
 	music.stream_paused = false
-	if lead_in == 0: music.play(test_start if testing else 0.0)
+	if lead_in == 0: music.play(run_first)
 
 func score():
 	return roundi(10000.0*points/notes.size())
@@ -595,44 +686,59 @@ func update_score():
 func spawn(note):
 	var lane: int = note.lane
 	var fx := lane >= 4
-	var bar := (FX_NOTE if fx else NOTE).instantiate() as ColorRect
+	var pool := int(fx)*2 + int(note.end>note.time)
+	note.pool = pool
+	var bar: ColorRect
+	if free_bars[pool].is_empty():
+		bar = (FX_NOTE if fx else NOTE).instantiate()
+		note_area.add_child(bar)
+	else: bar = free_bars[pool].pop_back()
+	bar.show()
+	bar.modulate = Color.WHITE
+	bar.color = Color("d0fa72") if fx else PAPER
+	if settings.skin.selected == 1: bar.color = Color("ffbb73") if fx else Color("ecf8ff")
+	elif settings.skin.selected == 2: bar.color = Color("ff81ce") if fx else Color("a5fcff")
 	var key_rect: Rect2 = key_nodes[lane].get_rect()
 	bar.size.x = key_rect.size.x - 2.0
 	bar.position.x = key_rect.position.x + 1.0 - note_area.position.x
-	if lane == 5:
-		bar.get_node("Label").text = "▶    ALT    ▶"
+	if fx:
+		bar.get_node("Label").text = settings.label(lane)
 	elif lane in [1,2]:
-		bar.color = Color("a3ccbc")
+		bar.color = [Color("a3ccbc"),Color("91a7ff"),Color("bc9dff")][settings.skin.selected]
 	if note.end > note.time:
-		var body := HOLD_BODY.instantiate() as ColorRect
+		var body := bar.get_node_or_null("HoldBody") as ColorRect
+		if not body:
+			body = HOLD_BODY.instantiate()
+			bar.add_child(body)
 		body.show_behind_parent = true
 		body.modulate = bar.color
-		if fx: body.color.a = 0.20
+		body.color.a = 0.20 if fx else 0.33
 		body.size.x = bar.size.x - 16
 		body.position.x = 8
-		bar.add_child(body)
 		note.body = body
-	note_area.add_child(bar)
 	# The taller FX bar stays visible above the regular notes in a chord.
 	if fx: note_area.move_child(bar, 0)
 	note.bar = bar
 	active.append(note)
 
-func burst(lane):
-	var key_rect: Rect2 = key_nodes[lane].get_rect()
-	var origin = Vector2(key_rect.get_center().x, strike_y - 4.0)
-	var spread := key_rect.size.x * 0.36
-	for i in 8:
-		var spark := SPARK.instantiate() as ColorRect
-		if lane >= 4: spark.color = LIME
-		spark.scale.y = randf_range(0.6,1.5)
-		spark.position = origin+Vector2(randf_range(-spread,spread),0)
-		spark.rotation = randf_range(-0.5,0.5)
-		board.add_child(spark)
-		var tween = spark.create_tween().set_parallel().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-		tween.tween_property(spark,"position",spark.position+Vector2(randf_range(-38,38),randf_range(-106,-25)),0.28)
-		tween.tween_property(spark,"modulate:a",0.0,0.28)
-		tween.chain().tween_callback(spark.queue_free)
+func recycle(note: Dictionary):
+	if not note.has("bar"): return
+	note.bar.hide()
+	free_bars[note.pool].append(note.bar)
+	note.erase("bar")
+
+func burst(lane: int, grade := 0):
+	effects.flash(lane,key_nodes[lane].get_rect(),strike_y,GRADE_COLORS[grade],grade==4,combo)
+
+func _feedback_for(note: Dictionary, grade: int, suffix: String, error: float):
+	var group: float = note.end if note.has("grade") and note.has("body") and suffix != "" else note.time
+	if not chord.has(group) or grade >= chord[group].grade:
+		chord[group] = {"grade":grade,"error":error,"label":suffix}
+	var worst: Dictionary = chord[group]
+	_flash_grade(worst.grade,worst.label)
+	if grade == 4: timing.show_miss(GRADE_COLORS[grade])
+	else: timing.show_offset(error,HIT_WINDOW,GRADE_COLORS[grade])
+	if grade != worst.grade: timing.represent(worst.grade,worst.error,HIT_WINDOW,GRADE_COLORS[worst.grade])
 
 func judge(note, grade, offset := 0.0):
 	active.erase(note)
@@ -644,11 +750,14 @@ func judge(note, grade, offset := 0.0):
 		note.missed = true
 		missed_bars.append(note)
 	else:
-		note.bar.queue_free()
+		recycle(note)
 	counts[grade] += 1
-	var earned: int = [100,95,70,40,0][grade]
+	var earned: int = Rules.WEIGHTS[grade]
+	stats.add(note,grade,earned,offset*1000.0)
+	if note.has("body"): effects.sustain.erase(note.lane)
+	effects.queue_redraw()
 	points += earned
-	var bin := clampi(floori(note.time * count_bins.size() / maxf(0.001,chart_end)),0,count_bins.size()-1)
+	var bin := clampi(floori((note.raw-run_first) * count_bins.size() / maxf(0.001,chart_end-run_first)),0,count_bins.size()-1)
 	score_bins[bin] += earned
 	count_bins[bin] += 1
 	if grade < 4:
@@ -657,12 +766,8 @@ func judge(note, grade, offset := 0.0):
 		error_sum += offset * 1000.0
 	combo = combo+1 if grade < 4 else 0
 	peak = maxi(peak,combo)
-	_flash_grade(grade, "  HOLD" if note.has("body") and grade < 4 else "")
-	if grade < 4:
-		timing.show_offset(offset, HIT_WINDOW, GRADE_COLORS[grade])
-		burst(note.lane)
-	else:
-		timing.show_miss(GRADE_COLORS[grade])
+	_feedback_for(note,grade,"  HOLD" if note.has("body") and grade<4 else "",offset)
+	burst(note.lane,grade)
 	update_score()
 
 const GRADE_COLORS = [LIME,WHITE,LIGHT,Color("e9b58a"),Color("ff9383")]
@@ -680,7 +785,7 @@ func _flash_grade(grade: int, suffix: String):
 	feedback.tween_property(popup,"modulate:a",0.0,0.18).set_delay(0.31)
 
 func song_time():
-	if lead_in > 0: return clock
+	if lead_in > 0 or audio_done: return clock
 	return maxf(clock,music.get_playback_position()+AudioServer.get_time_since_last_mix()-latency)
 
 func hit(lane):
@@ -702,13 +807,13 @@ func hit(lane):
 		if diff > HIT_WINDOW or (note.has("body") and now >= note.end):
 			skipped.append(note)
 			continue
-		if absf(diff) >= closest - 0.000001: break
+		if not target.is_empty() and Rules.prefer_earlier(closest,absf(diff)): break
 		if not target.is_empty(): skipped.append(target)
 		target = note
 		closest = absf(diff)
 	for note in skipped: judge(note,4)
 	if target.is_empty(): return
-	var grade := 0 if closest <= 0.028 else 1 if closest <= 0.055 else 2 if closest <= 0.095 else 3
+	var grade := Rules.grade(closest)
 	var offset: float = now - target.time
 	if not target.has("body"):
 		judge(target,grade,offset)
@@ -716,24 +821,27 @@ func hit(lane):
 	target.grade = grade
 	target.offset = offset
 	target.body.color.a = 0.33 if lane >= 4 else 0.52
-	_flash_grade(grade,"")
-	burst(lane)
+	if effects.strength>0: effects.sustain[lane] = Vector2(key_nodes[lane].get_rect().get_center().x,strike_y)
+	if not chord.has(target.time) or grade >= chord[target.time].grade:
+		chord[target.time] = {"grade":grade,"error":offset,"label":""}
+	_flash_grade(chord[target.time].grade,"")
+	burst(lane,grade)
 
 func release_hold(lane: int):
 	for note in active:
 		if note.lane != lane or not note.has("grade"): continue
-		var tolerance := minf(0.07, (note.end - note.time) * 0.25)
-		var complete: bool = song_time() >= note.end - tolerance
+		var complete := Rules.release_ok(note,song_time())
 		judge(note, note.grade if complete else 4, note.offset)
 		return
 
 func position_note(note):
-	var head: float = clock if note.has("grade") else note.time
-	var remaining: float = (head - clock) * speed / NOTE_TRAVEL_SECONDS
+	var visual_clock := clock + (offset_ms-visual_ms)/1000.0
+	var head: float = visual_clock if note.has("grade") else note.time
+	var remaining: float = (head - visual_clock) * speed / NOTE_TRAVEL_SECONDS
 	note.bar.position.y = travel_distance * (1.0 - remaining) - note.bar.size.y
 	# Keep a fading late note visible through the full hit window at high speeds.
 	if remaining < 0 and not note.has("grade") and not note.has("missed"):
-		var late := clampf((clock - head) / HIT_WINDOW,0,1)
+		var late := clampf((visual_clock - head) / HIT_WINDOW,0,1)
 		note.bar.position.y = minf(note.bar.position.y,travel_distance + 42.0 * late - note.bar.size.y)
 		note.bar.modulate.a = 1.0 - 0.65 * late
 	if note.has("body"):
@@ -758,29 +866,50 @@ func _process(delta):
 	if state != PLAY: return
 	if lead_in > 0:
 		lead_in = maxf(0,lead_in-delta)
-		clock = (test_start if testing else 0.0) - lead_in
-		if lead_in == 0: music.play(test_start if testing else 0.0)
+		clock = run_first - lead_in
+		if lead_in == 0: music.play(run_first)
+	elif audio_done or not music.playing:
+		audio_done = true
+		clock += delta
 	else:
 		clock = song_time()
-	var length = music.stream.get_length()
-	var short_chart: bool = not testing and length - chart_end > 15.0
-	if testing: length = minf(test_end,chart_end + 1.0)
-	elif short_chart: length = chart_end + 3.0
-	var from := test_start if testing else 0.0
+		if (testing or practice) and clock >= run_last:
+			music.stop()
+			audio_done = true
+	var current_segment := maxi(0,song_tempo.times.bsearch(clock,false)-1)
+	if current_segment != segment:
+		segment = current_segment
+		$Game/Left/BPM.text = "%s BPM     /     %.1f×" % [String.num(1.25/song_tempo.steps[segment],4),speed]
+	var length := end_clock
+	var from := run_first
 	$Game/Right/Progress.size.x = 265*clampf((clock-from) / maxf(0.001,length-from),0,1)
 	$Game/Right/Time.text = duration(maxf(clock,0))+"   /   "+duration(length)
 	display_score = lerpf(display_score,score(),1.0-exp(-31*delta))
 	$Game/Right/Score.text = number(roundi(display_score))
 	update_keys(delta)
-	while cursor < notes.size() and notes[cursor].time-clock <= 1.55/speed:
+	if auto: held.fill(false)
+	while cursor < notes.size() and notes[cursor].time-clock <= 1.55/speed + maxf(0,(offset_ms-visual_ms)/1000.0):
 		spawn(notes[cursor])
 		cursor += 1
 	for note in active.duplicate():
+		if auto and clock >= note.time:
+			held[note.lane] = true
+			if not note.has("grade"):
+				if not note.has("body"):
+					judge(note,0,0.0)
+					continue
+				note.grade = 0
+				note.offset = 0.0
+				burst(note.lane)
+				if effects.strength>0: effects.sustain[note.lane] = Vector2(key_nodes[note.lane].get_rect().get_center().x,strike_y)
+			if clock >= note.end: judge(note,0,0.0)
+			else: position_note(note)
+			continue
 		if note.has("grade"):
 			if not held[note.lane] and clock >= minf(note.end,note.get("resume_until", -INF)):
 				judge(note, 4)
 			elif clock >= note.end:
-				judge(note, note.grade, note.offset)
+				judge(note, note.grade if Rules.release_ok(note,clock) else 4, note.offset)
 			else:
 				position_note(note)
 		elif clock - note.time > HIT_WINDOW:
@@ -793,28 +922,16 @@ func _process(delta):
 		var top: float = note.bar.position.y
 		if note.has("body"): top += minf(0, note.body.position.y)
 		if top >= note_area.size.y or not music.playing:
-			note.bar.queue_free()
+			recycle(note)
 			missed_bars.remove_at(i)
-	if testing and lead_in == 0 and (clock >= length or not music.playing):
-		_return_to_editor()
-		return
-	if short_chart and cursor == notes.size() and active.is_empty() and clock >= length:
+	if lead_in == 0 and clock >= length and cursor == notes.size() and active.is_empty():
 		music.stop()
-	if lead_in == 0 and not music.playing:
-		for note in active.duplicate():
-			if note.has("grade") and held[note.lane] and note.end <= length:
-				judge(note, note.grade, note.offset)
-			else:
-				judge(note, 4)
-		while cursor < notes.size():
-			spawn(notes[cursor])
-			judge(notes[cursor],4)
-			cursor += 1
-		finish()
+		if testing: _return_to_editor()
+		else: finish()
 
 func show_panel(new_record := false):
 	$PauseMenu.present(state == RESULT, $Game/Left/Cover.texture, data.title,
-			LEVELS[level] + "    /    %s BPM" % String.num(data.bpm,4), score(), peak, counts, new_record)
+			_difficulty_name() + "    /    %s BPM" % String.num(data.bpm,4), score(), peak, counts, new_record)
 	var hits: int = cursor - active.size() - counts[4]
 	$PauseMenu.stats(accuracy(),fast,slow,error_sum / maxi(1,hits),score()-previous_best,
 			score_bins,count_bins,state == RESULT,counts[4])
@@ -822,11 +939,46 @@ func show_panel(new_record := false):
 func finish():
 	state = RESULT
 	$Game.hide()
-	var new_record = score() > previous_best
-	if new_record:
-		config.set_value("scores",record_key(),score())
+	var ranked := not (auto or practice or testing)
+	var new_record: bool = ranked and score() > previous_best
+	if ranked:
+		if new_record: config.set_value("scores",record_key(),score())
+		RunStats.record(config,record_key(),RunStats.mark(counts,accuracy()),accuracy(),peak)
 		_save_preferences()
 	show_panel(new_record)
+	if not ranked:
+		$PauseMenu/Card/Delta.text = "AUTO   /   UNRANKED" if auto else "PRACTICE   /   UNRANKED"
+
+func _inspect():
+	var hits: int = notes.size()-counts[4]
+	var names := []
+	for i in 6: names.append(settings.label(i))
+	var msg := stats.detail(hits,error_sum/maxi(1,hits),names)
+	var key := record_key()
+	var recent: Array = config.get_value("recent",key,[])
+	msg += "\nBEST COMBO   %d     •     %d PLAYS" % [config.get_value("combo",key,0),config.get_value("plays",key,0)]
+	$PauseMenu/Card/Detail/Graph.display(stats.histogram,recent)
+	$PauseMenu/Card/Detail/Breakdown.text = msg
+	$PauseMenu/Card/Detail.show()
+
+func _pick_section(event):
+	if state != RESULT or not event is InputEventMouseButton or not event.pressed or event.button_index != MOUSE_BUTTON_LEFT: return
+	var pos := clampf(event.position.x / $PauseMenu/Card/Trend.size.x,0,1)
+	var at := lerpf(run_first,chart_end,pos)
+	var nearest: float = notes[0].raw
+	for note in notes:
+		if absf(note.raw-at)<absf(nearest-at): nearest = note.raw
+	_practice_section(nearest)
+
+func _practice_section(at := -1.0):
+	if state != RESULT: return
+	if at < 0: at = stats.worst_time
+	practice = true
+	auto = false
+	$Menu/PlayMode.text = "MANUAL"
+	practice_from = maxf(0,at-3.0)
+	practice_to = minf(music.stream.get_length(),at+5.0)
+	start()
 
 func pause_game():
 	if testing:
@@ -875,7 +1027,7 @@ func reset_keys():
 	fallback_down = false
 
 func set_lane(i, down):
-	if i >= 4 and level != 3: return
+	if auto or (i >= 4 and not has_fx): return
 	if held[i] == down: return
 	held[i] = down
 	if down:
@@ -910,7 +1062,7 @@ func play_key(event: InputEventKey):
 func update_keys(delta):
 	# A modifier can be visible to Input even if the window missed its key event.
 	var alt = Input.is_physical_key_pressed(KEY_ALT) or Input.is_key_pressed(KEY_ALT)
-	if level == 3 and bindings[5] == KEY_ALT and alt != alt_down: set_alt(alt)
+	if not auto and level == 3 and bindings[5] == KEY_ALT and alt != alt_down: set_alt(alt)
 	var blend = 1.0-exp(-21*delta)
 	for i in 6:
 		var key = key_nodes[i]
@@ -940,7 +1092,13 @@ func move_track(step: int):
 
 func _input(event):
 	if state == EDITOR: return
+	if $PauseMenu/Card/Detail.visible:
+		if event is InputEventKey:
+			if event.pressed and event.keycode == KEY_ESCAPE: $PauseMenu/Card/Detail.hide()
+			get_viewport().set_input_as_handled()
+		return
 	if settings.visible:
+		if settings.get_node("Display/Early").get_popup().visible or settings.get_node("Display/Late").get_popup().visible: return
 		if event is InputEventKey:
 			settings.handle(event)
 			get_viewport().set_input_as_handled()
@@ -1004,6 +1162,7 @@ func _input(event):
 					for i in LEVELS.size():
 						level = posmod(level + (1 if key==KEY_RIGHT else -1), LEVELS.size())
 						if Store.count(data,level)>0: break
+				KEY_F6: _cycle_mode()
 				KEY_MINUS: speed = maxf(0.6,snappedf(speed-0.1,0.1))
 				KEY_EQUAL, KEY_PLUS: speed = minf(5.0,snappedf(speed+0.1,0.1))
 				KEY_ENTER:

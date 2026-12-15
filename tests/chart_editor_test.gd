@@ -41,8 +41,16 @@ func _run():
 	var file := FileAccess.open(dir + "/chart.json", FileAccess.WRITE)
 	file.store_string(raw)
 	file.close()
+	var audio := AudioStreamWAV.new()
+	audio.format = AudioStreamWAV.FORMAT_16_BITS
+	audio.mix_rate = 22050
+	var pcm := PackedByteArray()
+	pcm.resize(22050*2*32)
+	audio.data = pcm
+	var audio_path := ProjectSettings.globalize_path(dir + "/song.wav")
+	check(audio.save_to_wav(audio_path)==OK,"Create test sound")
 	var entry := {"id":dir.get_file(), "dir":dir, "chart":chart, "hash":raw.sha256_text(),
-		"audio":"res://songs/cedar/song.ogg", "cover":""}
+		"audio":audio_path, "cover":""}
 	var editor = preload("res://ui/chart_editor.tscn").instantiate()
 	root.add_child(editor)
 	editor.open([entry], 0, 3)
@@ -64,9 +72,13 @@ func _run():
 	check(editor.audition.playing and not editor.player.playing, "Independent step audition")
 	var position: float = editor.audition.get_playback_position()
 	check(absf(position - 0.50) < 0.04, "Audition starts at target")
-	await create_timer(0.14).timeout
+	var advanced := false
+	var until := Time.get_ticks_msec()+160
+	while Time.get_ticks_msec()<until and editor.audition.playing:
+		await process_frame
+		if editor.audition.get_playback_position()>position: advanced = true
 	check(absf(editor.play_time - 0.50) < 0.002, "Offset and BPM step")
-	check(editor.audition.get_playback_position() > position, "Audition advances independently")
+	check(advanced, "Audition advances independently")
 	await create_timer(0.18).timeout
 	check(not editor.audition.playing, "Short audition ends")
 	key(editor, KEY_DOWN)
@@ -142,6 +154,18 @@ func _run():
 	check(timeline.get_node("Window/Holds").get_child(0).visible, "Hold spanning viewport")
 	editor.save()
 	check(editor.saved, "Save valid notes")
+	editor._open_studio()
+	editor.sheet.get_node("Artist").text = "Studio"
+	editor.sheet.get_node("Preview").text = "1500"
+	editor.sheet.get_node("Tick").text = "192"
+	editor.sheet.get_node("BPM").text = "135"
+	editor._add_tempo()
+	check(editor._apply_studio(),"Save song tools")
+	editor.save()
+	var detail = JSON.parse_string(FileAccess.get_file_as_string(dir + "/chart.json"))
+	check(detail.artist=="Studio" and detail.preview_ms==1500 and detail.bpm_changes[0].tick==192,"Metadata serialization")
+	editor.undo()
+	editor.save()
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(dir + "/chart.json"))
 	check(Store.valid(saved) and Store.count(saved, 3) == 4, "Saved chart counts")
 	check(Store.holds(saved, 0) == {Vector2i(8,1):11}, "Mixed grid precision")
@@ -158,6 +182,7 @@ func _run():
 	check(Store.revision(saved,3) == old_revision,"Metadata independent record")
 	saved.offset_ms += 1
 	check(Store.revision(saved,3) != old_revision,"Timing changes record")
+	saved.offset_ms -= 1
 	editor._load_song(0)
 	check(editor.endings[3].size() == 3, "Reload saved holds")
 	editor.edit_cell(0, 0, 120)
@@ -186,6 +211,7 @@ func _run():
 	editor._close()
 	check(auto_accept_quit,"Restore normal window closure")
 	editor.queue_free()
+	DirAccess.remove_absolute(audio_path)
 	DirAccess.remove_absolute(dir + "/chart.json")
 	DirAccess.remove_absolute(dir)
 	DirAccess.remove_absolute("user://backups/" + entry.id + ".json")
@@ -265,6 +291,8 @@ func test_play(chart: Dictionary):
 	check(game.counts == [0,0,0,0,1],"No free hold completion after pause")
 	game.music.stop()
 	check(game.preview.bus == &"Preview" and game.spectrum != null,"Preview analyzer connected")
+	game.music.stream = null
+	game.preview.stream = null
 	game.prefs_dirty = false
 	game.queue_free()
-	await create_timer(0.15).timeout
+	await create_timer(0.45).timeout

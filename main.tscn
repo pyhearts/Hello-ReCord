@@ -10,6 +10,8 @@
 [ext_resource type="PackedScene" path="res://ui/timing_indicator.tscn" id="timing"]
 [ext_resource type="Texture2D" uid="uid://5mqvpntw845" path="res://ui/record.svg" id="vinyl"]
 
+[ext_resource type="Script" path="res://ui/play_effects.gd" id="effects"]
+
 [sub_resource type="ShaderMaterial" id="stage"]
 shader = ExtResource("bg")
 shader_parameter/tint = Color(0.33, 0.51, 0.36, 1)
@@ -151,6 +153,7 @@ mouse_filter = 2
 color = Color(1, 1, 1, 0.149)
 
 [node name="Mode" type="Label" parent="Menu" unique_id=1245164173]
+visible = false
 layout_mode = 0
 offset_left = 996.0
 offset_top = 14.0
@@ -635,6 +638,14 @@ color = Color(0.1255, 0.1882, 0.1843, 1)
 antialiased = true
 polygon = PackedVector2Array(9, 0, 116, 0, 107, 47, 0, 47)
 
+
+[node name="Mark" type="ColorRect" parent="Menu/ChartInfo/Tab0"]
+offset_left = 18
+offset_top = 47
+offset_right = 98
+offset_bottom = 50
+visible = false
+mouse_filter = 2
 [node name="Name" type="Label" parent="Menu/ChartInfo/Tab0" unique_id=697358297]
 layout_mode = 0
 offset_right = 116.0
@@ -659,6 +670,14 @@ color = Color(0.1255, 0.1882, 0.1843, 1)
 antialiased = true
 polygon = PackedVector2Array(9, 0, 116, 0, 107, 47, 0, 47)
 
+
+[node name="Mark" type="ColorRect" parent="Menu/ChartInfo/Tab1"]
+offset_left = 18
+offset_top = 47
+offset_right = 98
+offset_bottom = 50
+visible = false
+mouse_filter = 2
 [node name="Name" type="Label" parent="Menu/ChartInfo/Tab1" unique_id=717150402]
 layout_mode = 0
 offset_right = 116.0
@@ -683,6 +702,14 @@ color = Color(0.1255, 0.1882, 0.1843, 1)
 antialiased = true
 polygon = PackedVector2Array(9, 0, 116, 0, 107, 47, 0, 47)
 
+
+[node name="Mark" type="ColorRect" parent="Menu/ChartInfo/Tab2"]
+offset_left = 18
+offset_top = 47
+offset_right = 98
+offset_bottom = 50
+visible = false
+mouse_filter = 2
 [node name="Name" type="Label" parent="Menu/ChartInfo/Tab2" unique_id=519169094]
 layout_mode = 0
 offset_right = 116.0
@@ -707,6 +734,14 @@ color = Color(0.8157, 0.9804, 0.4471, 1)
 antialiased = true
 polygon = PackedVector2Array(9, 0, 116, 0, 107, 47, 0, 47)
 
+
+[node name="Mark" type="ColorRect" parent="Menu/ChartInfo/Tab3"]
+offset_left = 18
+offset_top = 47
+offset_right = 98
+offset_bottom = 50
+visible = false
+mouse_filter = 2
 [node name="Name" type="Label" parent="Menu/ChartInfo/Tab3" unique_id=1491094581]
 layout_mode = 0
 offset_right = 116.0
@@ -921,11 +956,44 @@ color = Color(0.0784, 0.1255, 0.1216, 1)
 antialiased = true
 polygon = PackedVector2Array(0, 0, 8, 0, 17, 10, 8, 20, 0, 20, 9, 10)
 
+
+[node name="PlayMode" type="Button" parent="Menu"]
+offset_left = 975
+offset_top = 17
+offset_right = 1142
+offset_bottom = 53
+text = "MANUAL"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme = SubResource("controls")
+tooltip_text = "F6   /   Auto play does not save scores"
+
+[node name="Artist" type="Label" parent="Menu"]
+offset_left = 60
+offset_top = 72
+offset_right = 550
+offset_bottom = 99
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
+
 [node name="Game" type="Control" parent="." unique_id=1980102708]
 visible = false
 anchors_preset = 0
 offset_right = 1280.0
 offset_bottom = 720.0
+mouse_filter = 2
+
+
+[node name="Dim" type="ColorRect" parent="Game"]
+offset_left = 0
+offset_top = 0
+offset_right = 1280
+offset_bottom = 720
+color = Color(0,0,0,0)
 mouse_filter = 2
 
 [node name="Left" type="Control" parent="Game" unique_id=618275490]
@@ -1268,6 +1336,19 @@ offset_right = 1.0
 offset_bottom = 690.0
 mouse_filter = 2
 color = Color(0.8157, 0.9804, 0.4471, 1)
+
+
+[node name="Modifiers" type="Label" parent="Game/Left"]
+offset_left = 0
+offset_top = 541
+offset_right = 300
+offset_bottom = 626
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
 
 [node name="Highway" type="Control" parent="Game" unique_id=137498856]
 anchors_preset = 0
@@ -1640,6 +1721,17 @@ text = "FX   ALT  /  K"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+
+[node name="Cover" type="ColorRect" parent="Game/Highway"]
+offset_left = 4
+offset_top = 0
+offset_right = 388
+offset_bottom = 0
+color = Color(0.065,0.104,0.11,1)
+mouse_filter = 2
+[node name="Effects" type="Node2D" parent="Game/Highway"]
+script = ExtResource("effects")
+
 [node name="Feedback" type="Control" parent="Game/Highway" unique_id=446851314]
 modulate = Color(1, 1, 1, 0)
 anchors_preset = 0
@@ -1710,10 +1802,10 @@ script = ExtResource("settings")
 
 [node name="Card" type="ColorRect" parent="Settings" unique_id=2128551962]
 layout_mode = 0
-offset_left = 340.0
-offset_top = 124.0
-offset_right = 940.0
-offset_bottom = 596.0
+offset_left = 90.0
+offset_top = 100.0
+offset_right = 690.0
+offset_bottom = 620.0
 color = Color(0.09, 0.145, 0.15, 1)
 
 [node name="Title" type="Label" parent="Settings/Card" unique_id=2048598889]
@@ -2014,6 +2106,463 @@ theme_override_font_sizes/font_size = 14
 text = "Select a lane, then press a key."
 vertical_alignment = 1
 
+
+
+[node name="Help" type="Label" parent="Settings/Card"]
+offset_left = 32
+offset_top = 463
+offset_right = 560
+offset_bottom = 497
+text = "Input adjusts judgement. Visual adjusts when notes reach the line."
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+
+[node name="Display" type="ColorRect" parent="Settings"]
+offset_left = 704
+offset_top = 100
+offset_right = 1190
+offset_bottom = 620
+color = Color(0.09,0.145,0.15,1)
+
+[node name="Header" type="Label" parent="Settings/Display"]
+offset_left = 24
+offset_top = 12
+offset_right = 314
+offset_bottom = 52
+text = "DISPLAY   /   PLAY"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 19
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
+
+[node name="OffsetText" type="CheckButton" parent="Settings/Display"]
+offset_left = 310
+offset_top = 12
+offset_right = 466
+offset_bottom = 52
+text = "Show ms"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+button_pressed = true
+
+[node name="VisualTitle" type="Label" parent="Settings/Display"]
+offset_left = 24
+offset_top = 56
+offset_right = 162
+offset_bottom = 90
+text = "Visual offset"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+
+
+[node name="Visual" type="HSlider" parent="Settings/Display"]
+offset_left = 160
+offset_top = 56
+offset_right = 370
+offset_bottom = 90
+focus_mode = 0
+mouse_default_cursor_shape = 2
+min_value = -200
+max_value = 200
+value = 0
+
+[node name="VisualValue" type="Label" parent="Settings/Display"]
+offset_left = 374
+offset_top = 56
+offset_right = 466
+offset_bottom = 90
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 2
+
+[node name="IndicatorTitle" type="Label" parent="Settings/Display"]
+offset_left = 24
+offset_top = 95
+offset_right = 162
+offset_bottom = 129
+text = "Indicator"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+
+
+[node name="Indicator" type="HSlider" parent="Settings/Display"]
+offset_left = 160
+offset_top = 95
+offset_right = 370
+offset_bottom = 129
+focus_mode = 0
+mouse_default_cursor_shape = 2
+min_value = 0
+max_value = 100
+value = 70
+
+[node name="IndicatorValue" type="Label" parent="Settings/Display"]
+offset_left = 374
+offset_top = 95
+offset_right = 466
+offset_bottom = 129
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 2
+
+[node name="IndicatorYTitle" type="Label" parent="Settings/Display"]
+offset_left = 24
+offset_top = 134
+offset_right = 162
+offset_bottom = 168
+text = "Indicator Y"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+
+
+[node name="IndicatorY" type="HSlider" parent="Settings/Display"]
+offset_left = 160
+offset_top = 134
+offset_right = 370
+offset_bottom = 168
+focus_mode = 0
+mouse_default_cursor_shape = 2
+min_value = 30
+max_value = 370
+value = 290
+
+[node name="IndicatorYValue" type="Label" parent="Settings/Display"]
+offset_left = 374
+offset_top = 134
+offset_right = 466
+offset_bottom = 168
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 2
+
+[node name="JudgeYTitle" type="Label" parent="Settings/Display"]
+offset_left = 24
+offset_top = 173
+offset_right = 162
+offset_bottom = 207
+text = "Judgement Y"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+
+
+[node name="JudgeY" type="HSlider" parent="Settings/Display"]
+offset_left = 160
+offset_top = 173
+offset_right = 370
+offset_bottom = 207
+focus_mode = 0
+mouse_default_cursor_shape = 2
+min_value = 0
+max_value = 260
+value = 148
+
+[node name="JudgeYValue" type="Label" parent="Settings/Display"]
+offset_left = 374
+offset_top = 173
+offset_right = 466
+offset_bottom = 207
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 2
+
+[node name="CoverTitle" type="Label" parent="Settings/Display"]
+offset_left = 24
+offset_top = 212
+offset_right = 162
+offset_bottom = 246
+text = "Lane cover"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+
+
+[node name="Cover" type="HSlider" parent="Settings/Display"]
+offset_left = 160
+offset_top = 212
+offset_right = 370
+offset_bottom = 246
+focus_mode = 0
+mouse_default_cursor_shape = 2
+min_value = 0
+max_value = 260
+value = 0
+
+[node name="CoverValue" type="Label" parent="Settings/Display"]
+offset_left = 374
+offset_top = 212
+offset_right = 466
+offset_bottom = 246
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 2
+
+[node name="LiftTitle" type="Label" parent="Settings/Display"]
+offset_left = 24
+offset_top = 251
+offset_right = 162
+offset_bottom = 285
+text = "Lift"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+
+
+[node name="Lift" type="HSlider" parent="Settings/Display"]
+offset_left = 160
+offset_top = 251
+offset_right = 370
+offset_bottom = 285
+focus_mode = 0
+mouse_default_cursor_shape = 2
+min_value = 0
+max_value = 100
+value = 0
+
+[node name="LiftValue" type="Label" parent="Settings/Display"]
+offset_left = 374
+offset_top = 251
+offset_right = 466
+offset_bottom = 285
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 2
+
+[node name="DimTitle" type="Label" parent="Settings/Display"]
+offset_left = 24
+offset_top = 290
+offset_right = 162
+offset_bottom = 324
+text = "Stage dim"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+
+
+[node name="Dim" type="HSlider" parent="Settings/Display"]
+offset_left = 160
+offset_top = 290
+offset_right = 370
+offset_bottom = 324
+focus_mode = 0
+mouse_default_cursor_shape = 2
+min_value = 0
+max_value = 100
+value = 0
+
+[node name="DimValue" type="Label" parent="Settings/Display"]
+offset_left = 374
+offset_top = 290
+offset_right = 466
+offset_bottom = 324
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 2
+
+[node name="FxTitle" type="Label" parent="Settings/Display"]
+offset_left = 24
+offset_top = 329
+offset_right = 162
+offset_bottom = 363
+text = "Hit effects"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+
+
+[node name="Fx" type="HSlider" parent="Settings/Display"]
+offset_left = 160
+offset_top = 329
+offset_right = 370
+offset_bottom = 363
+focus_mode = 0
+mouse_default_cursor_shape = 2
+min_value = 0
+max_value = 100
+value = 85
+
+[node name="FxValue" type="Label" parent="Settings/Display"]
+offset_left = 374
+offset_top = 329
+offset_right = 466
+offset_bottom = 363
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 15
+horizontal_alignment = 2
+
+[node name="LayoutTitle" type="Label" parent="Settings/Display"]
+offset_left = 24
+offset_top = 370
+offset_right = 226
+offset_bottom = 396
+text = "LANE ORDER"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
+
+[node name="Layout" type="OptionButton" parent="Settings/Display"]
+offset_left = 24
+offset_top = 400
+offset_right = 234
+offset_bottom = 444
+focus_mode = 0
+mouse_default_cursor_shape = 2
+
+
+[node name="SkinTitle" type="Label" parent="Settings/Display"]
+offset_left = 248
+offset_top = 370
+offset_right = 450
+offset_bottom = 396
+text = "NOTE SKIN"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
+
+[node name="Skin" type="OptionButton" parent="Settings/Display"]
+offset_left = 248
+offset_top = 400
+offset_right = 458
+offset_bottom = 444
+focus_mode = 0
+mouse_default_cursor_shape = 2
+
+
+
+[node name="Early" type="ColorPickerButton" parent="Settings/Display"]
+offset_left = 24
+offset_top = 467
+offset_right = 68
+offset_bottom = 493
+color = Color(0.46,0.8,0.84,1)
+edit_alpha = false
+focus_mode = 0
+
+[node name="FastLabel" type="Label" parent="Settings/Display"]
+offset_left = 77
+offset_top = 463
+offset_right = 133
+offset_bottom = 497
+text = "FAST"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 13
+
+
+[node name="Late" type="ColorPickerButton" parent="Settings/Display"]
+offset_left = 135
+offset_top = 467
+offset_right = 179
+offset_bottom = 493
+color = Color(0.97,0.68,0.46,1)
+edit_alpha = false
+focus_mode = 0
+
+[node name="SlowLabel" type="Label" parent="Settings/Display"]
+offset_left = 188
+offset_top = 463
+offset_right = 244
+offset_bottom = 497
+text = "SLOW"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 13
+
+
+[node name="Count" type="Label" parent="Settings/Display"]
+offset_left = 254
+offset_top = 463
+offset_right = 344
+offset_bottom = 497
+text = "HISTORY"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 13
+
+
+[node name="History" type="HSlider" parent="Settings/Display"]
+offset_left = 334
+offset_top = 463
+offset_right = 424
+offset_bottom = 497
+focus_mode = 0
+mouse_default_cursor_shape = 2
+min_value = 1
+max_value = 10
+value = 10
+
+[node name="HistoryValue" type="Label" parent="Settings/Display"]
+offset_left = 431
+offset_top = 463
+offset_right = 463
+offset_bottom = 497
+text = "10"
+vertical_alignment = 1
+clip_text = true
+mouse_filter = 2
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 14
+horizontal_alignment = 2
 [node name="PauseMenu" parent="." unique_id=352003999 instance=ExtResource("pause_menu")]
 visible = false
 anchors_preset = 0

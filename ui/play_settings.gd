@@ -8,7 +8,41 @@ var waiting := -1
 @onready var offset: HSlider = $Card/Offset
 @onready var speed: HSlider = $Card/Speed
 
+@onready var visual = $Display/Visual
+@onready var indicator = $Display/Indicator
+@onready var indicator_y = $Display/IndicatorY
+@onready var judge_y = $Display/JudgeY
+@onready var cover = $Display/Cover
+@onready var lift = $Display/Lift
+@onready var dim = $Display/Dim
+@onready var fx = $Display/Fx
+@onready var skin = $Display/Skin
+@onready var sliders := [visual,indicator,indicator_y,judge_y,cover,lift,dim,fx,$Display/History]
+
+func layout_mode_index() -> int:
+	return $Display/Layout.selected
+
+func persist(config: ConfigFile):
+	for control in sliders:
+		config.set_value("display",str(control.name),control.value)
+	for key in ["Early","Late"]: config.set_value("display",key,$Display.get_node(key).color)
+	config.set_value("display","layout",layout_mode_index())
+	config.set_value("display","skin",skin.selected)
+	config.set_value("display","numbers",$Display/OffsetText.button_pressed)
+
 func setup(config: ConfigFile):
+	for key in ["Early","Late"]:
+		var picker: ColorPickerButton = $Display.get_node(key)
+		picker.color = config.get_value("display",key,picker.color)
+	for item in ["Standard","Mirror","Random"]: $Display/Layout.add_item(item)
+	for item in ["ReCord","Glacier","Neon"]: skin.add_item(item)
+	$Display/Layout.select(clampi(config.get_value("display","layout",0),0,2))
+	skin.select(clampi(config.get_value("display","skin",0),0,2))
+	$Display/OffsetText.button_pressed = config.get_value("display","numbers",true)
+	for control in sliders:
+		var default_value = config.get_value("play","offset",0) if control == visual else control.value
+		control.value = config.get_value("display",str(control.name),default_value)
+		control.value_changed.connect(func(_v): _update())
 	var saved = config.get_value("play","keys",DEFAULT)
 	if saved is Array and saved.size() == 6: keys = saved.duplicate()
 	offset.value = config.get_value("play","offset",0)
@@ -25,6 +59,9 @@ func setup(config: ConfigFile):
 	_update()
 
 func _update():
+	for control in sliders:
+		var unit := "" if control == $Display/History else " ms" if control == visual else "%" if control in [indicator,fx,dim] else " px"
+		$Display.get_node(str(control.name)+"Value").text = str(int(control.value))+unit
 	$Card/VolumeValue.text = "%d%%" % int(volume.value)
 	$Card/OffsetValue.text = "%+d ms" % int(offset.value)
 	$Card/SpeedValue.text = "%.1f×" % (speed.value / 10.0)

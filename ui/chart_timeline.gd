@@ -35,6 +35,7 @@ var fx := false
 var stride := BAR / 8
 var scale_y := 1.5
 var origin := 0.0
+var tempo
 var seconds_per_tick := 0.0
 var offset := 0.0
 var limit := 0
@@ -72,7 +73,7 @@ func configure(pattern: Dictionary, endings: Dictionary, sc: bool, division: int
 	scale_y = maxf(1.5, 22.0 / stride) * zoom
 	seconds_per_tick = seconds
 	offset = start
-	limit = maxi(0, ceili((length - offset) / seconds_per_tick - 0.000001))
+	limit = maxi(0, ceili(tempo.tick_at(length) - 0.000001))
 	last_tick = limit - 1
 	for group in heads: group.clear()
 	for tick in notes:
@@ -157,9 +158,15 @@ func display(cursor: float):
 	origin = baseline + cursor * scale_y
 	$Window/Playhead.visible = limit > 0 and cursor < limit
 	if $Window/Waveform.visible:
-		var bins_per_pixel := Analysis.BINS_PER_SECOND * seconds_per_tick / scale_y
-		wave.set_shader_parameter("bins_per_pixel", bins_per_pixel)
-		wave.set_shader_parameter("top_bin", offset * Analysis.BINS_PER_SECOND + origin * bins_per_pixel)
+		var segments := PackedVector3Array()
+		var start := maxi(0,tempo.ticks.bsearch(floori((origin-$Window.size.y)/scale_y),false)-1)
+		for i in range(start,tempo.ticks.size()):
+			var y := _y(tempo.ticks[i])
+			if i>start and y < 0: break
+			segments.append(Vector3(y,tempo.times[i]*Analysis.BINS_PER_SECOND,tempo.steps[i]*Analysis.BINS_PER_SECOND/scale_y))
+		wave.set_shader_parameter("segment_count",segments.size())
+		segments.resize(64)
+		wave.set_shader_parameter("segments",segments)
 	var first := maxi(0, floori((origin - $Window.size.y - 12) / scale_y))
 	var end := mini(last_tick + 1, ceili((origin + 12) / scale_y))
 	_display_holds(first, end)
@@ -184,7 +191,7 @@ func display(cursor: float):
 			var stamp := row.get_node("Time") as Label
 			stamp.visible = measure
 			if measure:
-				var s := floori(offset + tick * seconds_per_tick)
+				var s := floori(tempo.seconds(tick))
 				stamp.text = "%d:%02d" % [s / 60, s % 60]
 		if notes.has(tick):
 			for lane in notes[tick]:
