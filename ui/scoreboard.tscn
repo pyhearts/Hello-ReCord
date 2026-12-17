@@ -1,0 +1,327 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/scoreboard.gd" id="board"]
+
+[sub_resource type="StyleBoxFlat" id="row"]
+bg_color = Color(0.094,0.154,0.155,0.93)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_left = 3
+corner_radius_bottom_right = 3
+
+[sub_resource type="StyleBoxFlat" id="active"]
+bg_color = Color(0.19,0.30,0.259,1)
+border_width_left = 3
+border_color = Color(0.81,0.98,0.44,1)
+
+[node name="Scoreboard" type="Control"]
+offset_right = 488
+offset_bottom = 118
+script = ExtResource("board")
+
+[node name="Title" type="Label" parent="."]
+offset_left = 0
+offset_top = 0
+offset_right = 118
+offset_bottom = 24
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
+text = "SCOREBOARD"
+
+[node name="Hint" type="Label" parent="."]
+offset_left = 121
+offset_top = 0
+offset_right = 371
+offset_bottom = 24
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.69,0.77,0.74,1)
+text = "TAB   /   Replays"
+
+[node name="Page" type="Label" parent="."]
+offset_left = 395
+offset_top = 0
+offset_right = 459
+offset_bottom = 24
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.69,0.77,0.74,1)
+text = ""
+
+[node name="Empty" type="Label" parent="."]
+offset_left = 0
+offset_top = 29
+offset_right = 488
+offset_bottom = 105
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.69,0.77,0.74,1)
+text = "Play a song in Manual to save a replay."
+
+[node name="Prev" type="Button" parent="."]
+offset_left = 369
+offset_top = 0
+offset_right = 397
+offset_bottom = 23
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "‹"
+
+[node name="Next" type="Button" parent="."]
+offset_left = 460
+offset_top = 0
+offset_right = 488
+offset_bottom = 23
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "›"
+
+[node name="Row0" type="Button" parent="."]
+offset_left = 0
+offset_top = 27
+offset_right = 488
+offset_bottom = 56
+focus_mode = 0
+mouse_default_cursor_shape = 2
+toggle_mode = true
+theme_override_styles/normal = SubResource("row")
+theme_override_styles/disabled = SubResource("row")
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover = SubResource("active")
+
+[node name="Rank" type="Label" parent="Row0"]
+offset_left = 6
+offset_top = 0
+offset_right = 42
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
+text = ""
+
+[node name="Score" type="Label" parent="Row0"]
+offset_left = 48
+offset_top = 0
+offset_right = 148
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.94,0.96,0.9,1)
+text = ""
+
+[node name="Combo" type="Label" parent="Row0"]
+offset_left = 152
+offset_top = 0
+offset_right = 247
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.69,0.77,0.74,1)
+text = ""
+
+[node name="Date" type="Label" parent="Row0"]
+offset_left = 249
+offset_top = 0
+offset_right = 385
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.69,0.77,0.74,1)
+text = ""
+
+[node name="Play" type="Label" parent="Row0"]
+offset_left = 381
+offset_top = 0
+offset_right = 475
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 2
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
+text = ""
+
+[node name="Row1" type="Button" parent="."]
+offset_left = 0
+offset_top = 58
+offset_right = 488
+offset_bottom = 87
+focus_mode = 0
+mouse_default_cursor_shape = 2
+toggle_mode = true
+theme_override_styles/normal = SubResource("row")
+theme_override_styles/disabled = SubResource("row")
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover = SubResource("active")
+
+[node name="Rank" type="Label" parent="Row1"]
+offset_left = 6
+offset_top = 0
+offset_right = 42
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.69,0.77,0.74,1)
+text = ""
+
+[node name="Score" type="Label" parent="Row1"]
+offset_left = 48
+offset_top = 0
+offset_right = 148
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.94,0.96,0.9,1)
+text = ""
+
+[node name="Combo" type="Label" parent="Row1"]
+offset_left = 152
+offset_top = 0
+offset_right = 247
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.69,0.77,0.74,1)
+text = ""
+
+[node name="Date" type="Label" parent="Row1"]
+offset_left = 249
+offset_top = 0
+offset_right = 385
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.69,0.77,0.74,1)
+text = ""
+
+[node name="Play" type="Label" parent="Row1"]
+offset_left = 381
+offset_top = 0
+offset_right = 475
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 2
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
+text = ""
+
+[node name="Row2" type="Button" parent="."]
+offset_left = 0
+offset_top = 89
+offset_right = 488
+offset_bottom = 118
+focus_mode = 0
+mouse_default_cursor_shape = 2
+toggle_mode = true
+theme_override_styles/normal = SubResource("row")
+theme_override_styles/disabled = SubResource("row")
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover = SubResource("active")
+
+[node name="Rank" type="Label" parent="Row2"]
+offset_left = 6
+offset_top = 0
+offset_right = 42
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 1
+clip_text = true
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.69,0.77,0.74,1)
+text = ""
+
+[node name="Score" type="Label" parent="Row2"]
+offset_left = 48
+offset_top = 0
+offset_right = 148
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(0.94,0.96,0.9,1)
+text = ""
+
+[node name="Combo" type="Label" parent="Row2"]
+offset_left = 152
+offset_top = 0
+offset_right = 247
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.69,0.77,0.74,1)
+text = ""
+
+[node name="Date" type="Label" parent="Row2"]
+offset_left = 249
+offset_top = 0
+offset_right = 385
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 0
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.69,0.77,0.74,1)
+text = ""
+
+[node name="Play" type="Label" parent="Row2"]
+offset_left = 381
+offset_top = 0
+offset_right = 475
+offset_bottom = 29
+mouse_filter = 2
+vertical_alignment = 1
+horizontal_alignment = 2
+clip_text = true
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
+text = ""
+

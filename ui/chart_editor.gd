@@ -22,6 +22,13 @@ const Analysis = preload("res://ui/audio_analysis.gd")
 const GRIDS = [4, 8, 12, 16, 24, 32, 48, 64]
 const BAR = Store.TICKS_PER_BAR
 const EDIT_KEYS = [KEY_S, KEY_D, KEY_L, KEY_SEMICOLON, KEY_J, KEY_K]
+var edit_keys := EDIT_KEYS.duplicate()
+var game_keys := [KEY_S,KEY_D,KEY_L,KEY_SEMICOLON,KEY_SPACE,KEY_ALT]
+var use_game_keys := false
+var transport_key := KEY_SPACE
+var pending_alt := false
+const WAVE_LEVELS := [65,35,0,100]
+var wave_index := 0
 const RATES = [1.0, 0.75, 0.5]
 var division := 8
 var endings: Array[Dictionary] = []
@@ -76,6 +83,23 @@ var original_level := 0
 @onready var editor_level := player.volume_db
 
 func _ready():
+	$KeyMode.pressed.connect(func():
+		_record(false)
+		use_game_keys=not use_game_keys
+		_update_tools())
+	$Wave.pressed.connect(func():
+		wave_index=(wave_index+1)%WAVE_LEVELS.size()
+		_update_tools())
+	$ZoomOut.pressed.connect(_zoom.bind(-0.25))
+	$ZoomReset.pressed.connect(_zoom.bind(0.0))
+	$ZoomIn.pressed.connect(_zoom.bind(0.25))
+	$PreviousNote.pressed.connect(_jump_note.bind(-1))
+	$NextNote.pressed.connect(_jump_note.bind(1))
+	$Undo.tooltip_text="Undo   /   Ctrl+Z"
+	$Redo.tooltip_text="Redo   /   Ctrl+Y"
+	$Test.tooltip_text="Test from cursor or loop start   /   F5"
+	$Save.tooltip_text="Save   /   Ctrl+S"
+	_update_tools()
 	$Density.jump.connect(func(time): seek(time))
 	$Studio.pressed.connect(_open_studio)
 	$Record.toggled.connect(_record)
@@ -164,7 +188,52 @@ func _ready():
 	for i in 4:
 		get_node("Level"+str(i)).pressed.connect(set_level.bind(i))
 
+func _update_tools():
+	edit_keys = game_keys.duplicate() if use_game_keys else EDIT_KEYS.duplicate()
+	transport_key=KEY_SPACE
+	for code in [KEY_SPACE,KEY_ENTER,KEY_KP_ENTER,KEY_F9,KEY_F10,KEY_F11,KEY_F12]:
+		if code not in edit_keys:
+			transport_key=code
+			break
+	var transport := OS.get_keycode_string(transport_key)
+	var names := PackedStringArray()
+	for i in 6:
+		var code: int=edit_keys[i]
+		var label := String.chr(code).to_upper() if code>=33 and code<=126 else OS.get_keycode_string(code)
+		names.append(label)
+		var head: Label=timeline.get_node("Head"+str(i))
+		head.text=("FX " if i>=4 else "")+label
+		head.add_theme_font_size_override("font_size",12 if head.text.length()>6 else 15)
+	$Shortcuts/Sheet/EditKeys.text="Click\nDrag\nRight click\n"+" ".join(names.slice(0,4))+"\n"+names[4]+"  "+names[5]
+	$Shortcuts/Sheet/EditKeys.clip_text=true
+	$Shortcuts/Sheet/PlaybackKeys.text=transport+"\n↑  ↓  /  Wheel\n←  →\n[   ]\nR\nShift + R"
+	$StudioPanel/Sheet/RecHelp.text="Use "+"  ".join(names)+"\nHold to draw. Stop REC to group edits."
+	$Play.tooltip_text="Play / pause   •   "+transport
+	$KeyMode.text="Keys   /   Game" if use_game_keys else "Keys   /   Editor"
+	$KeyMode.modulate=Color("d0fa72") if use_game_keys else Color.WHITE
+	$Wave.text="Wave   %d%%" % WAVE_LEVELS[wave_index] if WAVE_LEVELS[wave_index] else "Wave   Off"
+	timeline.get_node("Window/Waveform").modulate.a=WAVE_LEVELS[wave_index]/100.0
+	$ZoomReset.text="%d%%" % roundi(timeline.zoom*100)
+	$ZoomOut.disabled=timeline.zoom<=1.0
+	$ZoomIn.disabled=timeline.zoom>=3.0
+
+func _zoom(step: float):
+	timeline.zoom=clampf(timeline.zoom+step,1.0,3.0) if step else 1.0
+	_update_tools()
+	_refresh()
+
+func _jump_note(direction: int):
+	_settle()
+	var at := _cursor()
+	var nearest := -1
+	for tick in patterns[level]:
+		if (tick-at)*direction<=0.0001: continue
+		if nearest<0 or (nearest-tick)*direction>0: nearest=tick
+	if nearest<0: _notice("No more notes")
+	else: _seek_tick(nearest)
+
 func open(songs: Array, index: int, difficulty: int):
+	_update_tools()
 	auto_quit = get_tree().auto_accept_quit
 	get_tree().auto_accept_quit = false
 	catalog = songs
@@ -935,6 +1004,7 @@ func _process(delta):
 	if notice_time > 0: $Position.text = notice
 	elif not timeline.selection.is_empty(): $Position.text = "%d SELECTED" % timeline.selection.size()
 	$Play.text = "Pause" if player.playing else "Play"
+	if transport_key!=KEY_SPACE: $Play.text+="  ↵" if transport_key==KEY_ENTER else " *"
 	$Time.text = _clock(play_time)
 	$Seek.set_value_no_signal(play_time)
 	if $Density.head != play_time:
@@ -943,6 +1013,7 @@ func _process(delta):
 
 func _notification(what):
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		pending_alt=false
 		_record(false)
 		timeline.cancel_drag()
 		_cancel_scroll()
@@ -1040,6 +1111,8 @@ func save(automatic := false):
 
 func _input(event):
 	if not visible: return
+	if event is InputEventMouseButton and event.pressed: pending_alt=false
+	if event is InputEventKey and event.pressed and event.keycode!=KEY_ALT: pending_alt=false
 	if recording and event is InputEventMouseButton and event.pressed and not $Record.get_global_rect().has_point(event.position):
 		_record(false)
 	if $StudioPanel.visible:
@@ -1047,19 +1120,30 @@ func _input(event):
 			$StudioPanel.hide()
 			get_viewport().set_input_as_handled()
 		return
-	if recording and event is InputEventKey and not event.echo and event.keycode in EDIT_KEYS and not event.ctrl_pressed:
-		_live(EDIT_KEYS.find(event.keycode),event.pressed)
+	var lane := -1
+	if event is InputEventKey:
+		var physical: int=event.physical_keycode if event.physical_keycode else event.keycode
+		lane=edit_keys.find(physical)
+		if use_game_keys and edit_keys[5]==KEY_ALT and physical==KEY_K and lane<0:
+			lane=5
+	if recording and event is InputEventKey and lane>=0 and not event.ctrl_pressed and event.keycode!=KEY_F8:
+		if not event.echo: _live(lane,event.pressed)
 		get_viewport().set_input_as_handled()
 		return
-	if recording and event is InputEventKey and event.pressed and event.keycode not in [KEY_F8,KEY_SPACE] and not event.echo:
+	if recording and event is InputEventKey and event.pressed and event.keycode not in [KEY_F8,transport_key] and not event.echo:
 		_record(false)
 	if $Shortcuts.visible:
 		if event is InputEventKey:
-			if event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+			if event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_F1]:
 				$Help.button_pressed = false
 			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and not event.pressed:
+		if event.keycode==KEY_ALT and pending_alt:
+			pending_alt=false
+			_key_note(5)
+			get_viewport().set_input_as_handled()
+			return
 		if event.keycode == KEY_UP: up_held = false
 		if event.keycode == KEY_DOWN: down_held = false
 		return
@@ -1068,16 +1152,21 @@ func _input(event):
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT and focus is LineEdit and not focus.get_global_rect().has_point(event.position):
 			focus.release_focus()
-		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and (timeline.get_global_rect().has_point(event.position) or $Density.get_global_rect().has_point(event.position)):
 			var amount: float = event.factor if event.factor > 0 else 1.0
 			var direction := 1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
 			if event.ctrl_pressed:
-				timeline.zoom = clampf(timeline.zoom + 0.25 * direction,1.0,3.0)
-				_refresh()
+				_zoom(0.25*direction)
 			else: _scroll(amount * direction)
 			get_viewport().set_input_as_handled()
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	if event.ctrl_pressed and event.keycode == KEY_S: save()
+	elif recording and event.keycode==KEY_F8: _record(false)
+	elif lane>=0 and not focus is LineEdit and not event.ctrl_pressed and not (event.alt_pressed and event.keycode in [KEY_LEFT,KEY_RIGHT]):
+		# A standalone Alt enters FX. Alt+arrow is reserved for offset changes.
+		if event.keycode==KEY_ALT: pending_alt=true
+		else: _key_note(lane)
+	elif event.keycode == KEY_F1: $Help.button_pressed=true
 	elif event.keycode == KEY_F5: _test()
 	elif event.keycode == KEY_F8: _record(not recording)
 	elif event.alt_pressed and event.keycode in [KEY_LEFT,KEY_RIGHT] and not focus is LineEdit:
@@ -1089,7 +1178,10 @@ func _input(event):
 		elif not timeline.selection.is_empty(): timeline.clear_selection()
 		else: request_close()
 	elif focus is LineEdit: return
-	elif event.ctrl_pressed and event.keycode == KEY_Z: undo()
+	elif event.ctrl_pressed and event.keycode>=KEY_1 and event.keycode<=KEY_8: set_grid(GRIDS[event.keycode-KEY_1])
+	elif event.ctrl_pressed and event.keycode == KEY_Z:
+		if event.shift_pressed: redo()
+		else: undo()
 	elif event.ctrl_pressed and event.keycode == KEY_Y: redo()
 	elif event.ctrl_pressed and event.keycode == KEY_A: timeline.select_region(0,timeline.last_tick,0,5)
 	elif event.ctrl_pressed and event.keycode == KEY_C: _copy()
@@ -1100,7 +1192,10 @@ func _input(event):
 	elif event.ctrl_pressed and event.keycode == KEY_M: _move_selection(0,0,true)
 	elif event.keycode == KEY_DELETE: _batch(timeline.selection,{})
 	elif event.ctrl_pressed or event.alt_pressed: return
-	elif event.keycode == KEY_SPACE: toggle_play()
+	elif event.keycode == transport_key: toggle_play()
+	elif event.keycode==KEY_HOME: seek(0)
+	elif event.keycode==KEY_END: seek(_length())
+	elif event.keycode in [KEY_PAGEUP,KEY_PAGEDOWN]: _jump_note(-1 if event.keycode==KEY_PAGEUP else 1)
 	elif event.keycode == KEY_BRACKETLEFT: _mark(true)
 	elif event.keycode == KEY_BRACKETRIGHT: _mark(false)
 	elif event.keycode == KEY_R:
@@ -1108,7 +1203,6 @@ func _input(event):
 		elif not $Loop.disabled:
 			$Loop.set_pressed_no_signal(not $Loop.button_pressed)
 			_toggle_loop()
-	elif event.keycode in EDIT_KEYS: _key_note(EDIT_KEYS.find(event.keycode))
 	elif event.keycode in [KEY_LEFT, KEY_RIGHT]:
 		_scroll(1 if event.keycode == KEY_RIGHT else -1, true)
 	elif event.keycode in [KEY_UP, KEY_DOWN]:
@@ -1226,6 +1320,7 @@ func _apply_studio() -> bool:
 	return true
 
 func _record(enable: bool):
+	pending_alt=false
 	if not is_node_ready(): return
 	$Record.set_pressed_no_signal(enable and player.stream!=null)
 	if recording==enable or (enable and not player.stream): return

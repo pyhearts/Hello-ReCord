@@ -314,11 +314,89 @@ text = "Auto offset"
 theme_override_font_sizes/font_size = 15
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 
+[node name="KeyMode" type="Button" parent="."]
+offset_left = 300
+offset_top = 78
+offset_right = 448
+offset_bottom = 107
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "Keys   /   Editor"
+tooltip_text = "Switch between game and editor key bindings"
+
+[node name="Wave" type="Button" parent="."]
+offset_left = 457
+offset_top = 78
+offset_right = 582
+offset_bottom = 107
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "Wave   65%"
+tooltip_text = "Cycle waveform intensity, including off"
+
+[node name="ZoomOut" type="Button" parent="."]
+offset_left = 594
+offset_top = 78
+offset_right = 633
+offset_bottom = 107
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "−"
+tooltip_text = "Zoom out  •  Ctrl + wheel"
+
+[node name="ZoomReset" type="Button" parent="."]
+offset_left = 637
+offset_top = 78
+offset_right = 721
+offset_bottom = 107
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "100%"
+tooltip_text = "Reset timeline zoom"
+
+[node name="ZoomIn" type="Button" parent="."]
+offset_left = 725
+offset_top = 78
+offset_right = 764
+offset_bottom = 107
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "+"
+tooltip_text = "Zoom in  •  Ctrl + wheel"
+
+[node name="PreviousNote" type="Button" parent="."]
+offset_left = 778
+offset_top = 78
+offset_right = 876
+offset_bottom = 107
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "‹   Note"
+tooltip_text = "Previous note  •  Page Up"
+
+[node name="NextNote" type="Button" parent="."]
+offset_left = 882
+offset_top = 78
+offset_right = 980
+offset_bottom = 107
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "Note   ›"
+tooltip_text = "Next note  •  Page Down"
+
 [node name="Timeline" parent="." instance=ExtResource("timeline")]
 offset_left = 300
-offset_top = 84
+offset_top = 114
 offset_right = 980
-offset_bottom = 628
+offset_bottom = 658
+scale = Vector2(1, 0.9)
 
 
 [node name="Tools" type="ColorRect" parent="."]
@@ -883,7 +961,7 @@ tooltip_text = "Chart level (1–99, optional)"
 
 [node name="Density" type="Control" parent="."]
 offset_left = 300
-offset_top = 628
+offset_top = 608
 offset_right = 980
 offset_bottom = 644
 script = ExtResource("density")
@@ -1061,7 +1139,7 @@ offset_right = 1228
 offset_bottom = 606
 focus_mode = 0
 mouse_default_cursor_shape = 2
-tooltip_text = "Shortcuts"
+tooltip_text = "Keyboard shortcuts  •  F1"
 toggle_mode = true
 text = "!"
 theme_override_font_sizes/font_size = 18
@@ -1168,7 +1246,8 @@ vertical_alignment = 0
 text = "Ctrl + C
 Ctrl + X
 Ctrl + V
-Ctrl + M"
+Ctrl + M
+Ctrl + 1–8"
 theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
 theme_override_constants/line_spacing = 4
 
@@ -1183,7 +1262,8 @@ vertical_alignment = 0
 text = "Copy
 Cut
 Paste at line
-Mirror lanes"
+Mirror lanes
+Snap division"
 theme_override_constants/line_spacing = 4
 
 [node name="Section2" type="Label" parent="Shortcuts/Sheet/Extra"]
@@ -1206,10 +1286,11 @@ theme_override_font_sizes/font_size = 14
 mouse_filter = 2
 vertical_alignment = 0
 text = "F5
-Esc
+F8
 Ctrl + wheel
-Beat
-Hits"
+PgUp / Dn
+Home / End
+F1"
 theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
 theme_override_constants/line_spacing = 4
 
@@ -1222,10 +1303,11 @@ theme_override_font_sizes/font_size = 14
 mouse_filter = 2
 vertical_alignment = 0
 text = "Test from line / A
-End test
+Record
 Zoom
-Metronome
-Note sounds"
+Previous / next
+Start / end
+Toggle help"
 theme_override_constants/line_spacing = 4
 
 [node name="Stamp" type="Label" parent="Seek/FlagA"]

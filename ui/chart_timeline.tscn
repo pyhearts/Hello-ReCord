@@ -244,6 +244,20 @@ clip_text = true
 theme_override_font_sizes/font_size = 16
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 
+[node name="FXEdge146" type="ColorRect" parent="."]
+offset_left = 146
+offset_right = 148
+offset_bottom = 504
+mouse_filter = 2
+color = Color(0.81,0.98,0.44,0.55)
+
+[node name="FXEdge532" type="ColorRect" parent="."]
+offset_left = 532
+offset_right = 534
+offset_bottom = 504
+mouse_filter = 2
+color = Color(0.81,0.98,0.44,0.55)
+
 [node name="Window" type="Control" parent="."]
 offset_left = 0
 offset_top = 0

@@ -30,7 +30,15 @@ func persist(config: ConfigFile):
 	config.set_value("display","skin",skin.selected)
 	config.set_value("display","numbers",$Display/OffsetText.button_pressed)
 
+@onready var navigation := [volume,offset,speed,$Card/Key0,$Card/Key1,$Card/Key2,$Card/Key3,
+	$Card/Key4,$Card/Key5,$Card/Reset,visual,indicator,indicator_y,judge_y,cover,lift,dim,fx,
+	$Display/Layout,skin,$Display/Early,$Display/Late,$Display/History,$Display/OffsetText,$Card/Done]
+
+func begin_navigation():
+	volume.grab_focus()
+
 func setup(config: ConfigFile):
+	for control in navigation: control.focus_mode=Control.FOCUS_ALL
 	for key in ["Early","Late"]:
 		var picker: ColorPickerButton = $Display.get_node(key)
 		picker.color = config.get_value("display",key,picker.color)
@@ -82,22 +90,36 @@ func _listen(i: int):
 	$Card/Message.text = "Press a key or Esc to cancel." if i >= 0 else "Select a lane, then press a key."
 	_update()
 
-func handle(event: InputEventKey):
-	if event.echo or not event.pressed: return
+func handle(event: InputEventKey) -> bool:
+	if not event.pressed: return waiting>=0
 	if event.keycode == KEY_ESCAPE:
-		if waiting == -1: close()
-		else: _listen(-1)
-		return
-	if waiting < 0: return
+		if not event.echo:
+			if waiting == -1: close()
+			else: _listen(-1)
+		return true
+	if waiting<0:
+		var focus := get_viewport().gui_get_focus_owner()
+		var index := navigation.find(focus)
+		if event.keycode in [KEY_TAB,KEY_UP,KEY_DOWN]:
+			var backwards := event.keycode==KEY_UP or (event.keycode==KEY_TAB and event.shift_pressed)
+			if index<0: index=0 if backwards else -1
+			navigation[posmod(index+(-1 if backwards else 1),navigation.size())].grab_focus()
+			return true
+		if focus is HSlider and event.keycode in [KEY_LEFT,KEY_RIGHT]:
+			focus.value += focus.step*(10 if event.shift_pressed else 1)*(1 if event.keycode==KEY_RIGHT else -1)
+			return true
+		return false
+	if event.echo: return true
 	var key := event.physical_keycode if event.physical_keycode != 0 else event.keycode
 	if key in [KEY_CTRL,KEY_META,KEY_TAB,KEY_NONE] or (key == KEY_ALT and waiting != 5):
 		$Card/Message.text = "Choose another key. Alt is reserved for FX R."
-		return
+		return true
 	if key in keys and keys[waiting] != key:
 		$Card/Message.text = "Already assigned. Choose a different key."
-		return
+		return true
 	keys[waiting] = key
 	_listen(-1)
+	return true
 
 func close():
 	_listen(-1)

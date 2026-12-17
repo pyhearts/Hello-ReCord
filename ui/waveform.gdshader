@@ -29,5 +29,5 @@ void fragment() {
 	float x = abs(UV.x * 2.0 - 1.0);
 	vec4 wave = mix(outer, inner, smoothstep(0.0, 0.025, amp.g - x));
 	wave.a *= smoothstep(0.0, 0.02, amp.r - x);
-	COLOR = wave;
+	COLOR = wave * COLOR;
 }

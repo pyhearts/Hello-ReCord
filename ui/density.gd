@@ -55,13 +55,16 @@ func _gui_input(event):
 		var time := clampf(event.position.x/size.x,0,1)*length
 		var i := clampi(floori(time),0,values.size()-1)
 		tooltip_text = "%d:%02d    %d NPS    %d FX    %d LN\n%s" % [i/60,i%60,values[i],fx[i],holds[i],summary]
-		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+		var drag: bool = event is InputEventMouseMotion and (event.button_mask & MOUSE_BUTTON_MASK_LEFT)!=0
+		if drag or (event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed):
 			jump.emit(time)
 			accept_event()
 
 func _draw():
 	draw_rect(Rect2(Vector2.ZERO,size),Color("14201f"))
 	if length<=0: return
+	for i in range(1,10):
+		draw_line(Vector2(size.x*i/10,0),Vector2(size.x*i/10,size.y),Color(1,1,1,0.1))
 	var w := size.x/values.size()
 	for i in values.size():
 		var h := (size.y-2)*values[i]/maxi(1,peak)
