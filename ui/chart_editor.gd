@@ -146,6 +146,8 @@ func _ready():
 	$Undo.pressed.connect(undo)
 	$Redo.pressed.connect(redo)
 	timeline.edited.connect(edit_cell)
+	timeline.settle_scroll.connect(_finish_scroll)
+	timeline.edit_rejected.connect(_notice)
 	timeline.move_selection.connect(_move_selection)
 	timeline.seek_tick.connect(_seek_tick)
 	player.finished.connect(_on_finished)
@@ -645,10 +647,10 @@ func import_file(path: String):
 	_sync_fields()
 	_changed("")
 
-func _changed(_value):
+func _changed(_value, note_edit := false):
 	if loading: return
 	last_cue_tick = floori(_cursor())
-	_cancel_scroll()
+	if not note_edit: _cancel_scroll()
 	dirty = true
 	saved = false
 	save_status = "Save *"
@@ -688,9 +690,11 @@ func set_grid(d: int):
 	_refresh()
 
 func edit_cell(tick: int, lane: int, tail: int):
-	if lane < 0 or lane >= (6 if level == 3 else 4) or tick < 0: return
+	if lane < 0 or lane >= (6 if level == 3 else 4): return
+	if tick < 0 or tail >= timeline.limit: return _notice("Outside audio")
 	var before: int = timeline.tail_at(tick, lane) if lane in patterns[level].get(tick, []) else -1
-	if before == tail or (tail != -1 and not timeline.can_place(tick, lane, tail)): return
+	if before == tail: return
+	if tail != -1 and not timeline.can_place(tick, lane, tail): return _notice("Notes overlap")
 	timeline.selection.clear()
 	undo_stack.append({"level":level, "tick":tick, "lane":lane, "before":before, "after":tail,
 		"shift":shifts[level].get(Vector2i(tick,lane),0),
@@ -712,7 +716,7 @@ func _set_note(tick: int, lane: int, tail: int, refresh := true):
 	if tail < 0: shifts[level].erase(key)
 	if tail > tick: endings[level][key] = tail
 	else: endings[level].erase(key)
-	if refresh: _changed("")
+	if refresh: _changed("", true)
 
 func _notice(text: String):
 	notice = text
@@ -804,9 +808,15 @@ func _apply_batch(op: Dictionary,value: Dictionary):
 	_changed("")
 
 func _key_note(lane: int):
-	if not player.stream or timeline.drag_lane >= 0: return
-	if scrolling: _settle()
-	var tick := roundi(_cursor() / timeline.stride) * int(timeline.stride)
+	if not player.stream or timeline.selecting or timeline.moving: return
+	_finish_scroll()
+	var cursor := _cursor()
+	var exact := roundi(cursor)
+	var tick := roundi(cursor / timeline.stride) * int(timeline.stride)
+	# Jump-to-note can land on a finer subdivision than the current grid.
+	if absf(cursor - exact) < 0.0001 and lane in patterns[level].get(exact, []):
+		tick = exact
+	if timeline.drag_lane == lane and timeline.anchor_tick == tick: return
 	edit_cell(tick, lane, -1 if lane in patterns[level].get(tick, []) else tick)
 
 func undo():
@@ -996,10 +1006,14 @@ func _cancel_scroll():
 	up_held = false
 	down_held = false
 
-func _settle():
+func _finish_scroll():
 	if scrolling:
+		scrolling = false
 		play_time = tempo.seconds(destination)
 		timeline.display(destination)
+
+func _settle():
+	_finish_scroll()
 	_cancel_scroll()
 
 func _scroll(steps: float, by_bar := false):
@@ -1015,7 +1029,7 @@ func _scroll(steps: float, by_bar := false):
 	destination = clampf(target, tempo.tick_at(0), timeline.last_tick)
 	if is_equal_approx(from, destination): return
 	scrolling = true
-	if timeline.drag_lane >= 0: timeline.dragging = true
+	if timeline.drag_lane >= 0: timeline.drag_scrolled = true
 	_audition(tempo.seconds(destination))
 
 func _clock(seconds: float):

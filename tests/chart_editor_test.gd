@@ -25,6 +25,116 @@ func mouse(timeline, tick: int, lane: int, down: bool, button := MOUSE_BUTTON_LE
 	event.button_index = button
 	timeline._gui_input(event)
 
+func pointer(pos: Vector2, down: bool, button := MOUSE_BUTTON_LEFT):
+	var event := InputEventMouseButton.new()
+	event.position = pos
+	event.global_position = pos
+	event.button_index = button
+	event.pressed = down
+	if down: event.button_mask = 1 << (button - 1)
+	root.push_input(event, true)
+
+func motion(pos: Vector2):
+	var event := InputEventMouseMotion.new()
+	event.position = pos
+	event.global_position = pos
+	event.button_mask = MOUSE_BUTTON_MASK_LEFT
+	root.push_input(event, true)
+
+func click(pos: Vector2, button := MOUSE_BUTTON_LEFT):
+	pointer(pos, true, button)
+	pointer(pos, false, button)
+
+func test_pointer(editor):
+	var tl = editor.timeline
+	var history: int = editor.undo_stack.size()
+	editor.set_grid(16)
+	editor.seek(1.25)
+	var p: Vector2 = tl.get_global_transform() * Vector2(tl.lanes[0].get_rect().get_center().x, tl._y(96))
+	for dy in [-9, -4, 0, 4, 9]:
+		var end := p + Vector2(0,dy)
+		click(p)
+		pointer(p,true)
+		motion(p + Vector2.UP * 24)
+		motion(end)
+		pointer(end,false)
+		check(tl.notes.is_empty(), "Return to same row deletes tap, dy=%d" % dy)
+	editor.set_grid(8)
+	click(p)
+	click(p + Vector2.UP * 14, MOUSE_BUTTON_RIGHT)
+	check(tl.notes.is_empty(), "Right click within row")
+	click(p)
+	click(p + Vector2.UP * 13)
+	check(tl.notes.is_empty(), "Left click within row")
+	editor.set_grid(16)
+	for delay in [0.0, 0.004, 0.012, 0.016]:
+		editor.seek(1.25)
+		click(p)
+		click(p,MOUSE_BUTTON_WHEEL_UP)
+		editor._process(delay)
+		click(p)
+		check(tl._has_note(96,0) and tl._has_note(108,0), "Wheel then add at destination %s" % delay)
+		click(p,MOUSE_BUTTON_WHEEL_DOWN)
+		click(p,MOUSE_BUTTON_RIGHT)
+		check(not tl._has_note(96,0) and tl._has_note(108,0), "Wheel then erase at destination")
+		mouse(tl,108,0,true,MOUSE_BUTTON_RIGHT)
+	editor.seek(1.25)
+	pointer(p,true)
+	key(editor,KEY_D)
+	pointer(p,false)
+	check(tl.notes.get(96) == [0,1], "Keyboard and mouse chord")
+	click(p,MOUSE_BUTTON_RIGHT)
+	pointer(p,true)
+	var other: Vector2 = p + Vector2(tl.lanes[1].position.x - tl.lanes[0].position.x,0)
+	click(other,MOUSE_BUTTON_RIGHT)
+	pointer(p,false)
+	check(tl.notes.get(96) == [0], "Right click in another lane keeps pending left click")
+	click(p,MOUSE_BUTTON_RIGHT)
+	key(editor,KEY_UP)
+	key(editor,KEY_S)
+	check(editor.up_held and tl._has_note(108,0), "Edit keeps arrow repeat active")
+	key(editor,KEY_UP,false)
+	editor.seek(1.25)
+	pointer(p,true)
+	pointer(p + Vector2.UP * 20,false)
+	check(editor.notice == "Notes overlap" and not tl._has_note(96,0), "Rejected hold explains overlap")
+	mouse(tl,108,0,true,MOUSE_BUTTON_RIGHT)
+	pointer(p,true)
+	click(p,MOUSE_BUTTON_WHEEL_UP)
+	pointer(p,false)
+	check(tl.tail_at(96,0) == 108, "Scroll during drag extends hold")
+	click(p)
+	check(tl.notes.is_empty(), "Click a hold tail without resizing it")
+	editor.set_grid(8)
+	editor.edit_cell(108,0,108)
+	key(editor,KEY_S)
+	check(tl.notes.is_empty(), "Keyboard removes exact off-grid note at playhead")
+	editor.seek(1.25)
+	editor.edit_cell(96,0,96)
+	editor.edit_cell(99,0,99)
+	click(p + Vector2.UP * 4,MOUSE_BUTTON_RIGHT)
+	check(tl._has_note(96,0) and not tl._has_note(99,0), "Delete closest fine-grid note only")
+	click(p)
+	for zoom in [1.0, 3.0]:
+		tl.zoom = zoom
+		for grid in editor.GRIDS:
+			editor.set_grid(grid)
+			var step: Vector2 = tl.get_global_transform().basis_xform(Vector2.UP * tl.stride * tl.scale_y)
+			pointer(p,true)
+			motion(p + step * 0.4)
+			pointer(p + step * 0.4,false)
+			check(tl._has_note(96,0) and tl.tails.is_empty(), "Small movement adds tap at %s / %s" % [zoom,grid])
+			click(p + step,MOUSE_BUTTON_RIGHT)
+			check(tl._has_note(96,0), "Adjacent blank row is safe")
+			pointer(p,true)
+			pointer(p + step,false)
+			check(tl.tail_at(96,0) == 96 + tl.stride, "One-row drag creates hold")
+			click(p + step * 0.6)
+			check(tl.notes.is_empty(), "Body click deletes hold")
+	tl.zoom = 1.0
+	while editor.undo_stack.size() > history: editor.undo()
+	editor.set_grid(8)
+
 func _run():
 	for dir in Store.folders():
 		if not dir.begins_with("res://"): continue
@@ -104,6 +214,7 @@ func _run():
 	await create_timer(0.38).timeout
 	key(editor, KEY_UP, false)
 	check(editor.destination >= 48 and not editor.audition.playing, "Held arrow and scrub mute")
+	test_pointer(editor)
 	editor.seek(0.25)
 	mouse(timeline, 0, 0, true)
 	mouse(timeline, 96, 0, false)
@@ -149,6 +260,9 @@ func _run():
 	check(editor.patterns[0].is_empty(), "FX restricted to SC")
 	editor.set_grid(4)
 	editor.edit_cell(0,0,0)
+	mouse(timeline,20,0,true)
+	mouse(timeline,20,0,false)
+	check(editor.patterns[0].has(0),"Distant left click cannot erase an existing note")
 	mouse(timeline,20,0,true,MOUSE_BUTTON_RIGHT)
 	check(editor.patterns[0].has(0),"Right click in empty space is safe")
 	mouse(timeline,0,0,true,MOUSE_BUTTON_RIGHT)
