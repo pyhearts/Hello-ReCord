@@ -118,6 +118,8 @@ static func revision(chart: Dictionary, level: int) -> String:
 		for lane in notes[tick]:
 			events.append([tick, lane, tails.get(Vector2i(tick,lane), tick)])
 	var basis := [float(chart.bpm), float(chart.get("offset_ms",0)), events]
+	if chart.has("timing_us") and not chart.timing_us[level].is_empty():
+		basis.append(chart.timing_us[level])
 	if not chart.get("bpm_changes",[]).is_empty():
 		for change in chart.bpm_changes: basis.append([int(change.tick),float(change.bpm)])
 	return JSON.stringify(basis).sha256_text()
@@ -147,6 +149,52 @@ static func holds(chart: Dictionary, level: int) -> Dictionary:
 		for item in chart.holds[level]:
 			result[Vector2i(item[0], item[1])] = int(item[2])
 	return result
+
+# Optional [tick, lane, signed microseconds] rows. The same shift applies
+# to both edges of a hold. Old charts retain their original revision keys.
+static func shifts(chart: Dictionary, level: int) -> Dictionary:
+	var out := {}
+	if chart.has("timing_us"):
+		for row in chart.timing_us[level]:
+			out[Vector2i(row[0],row[1])] = int(row[2])
+	return out
+
+static func encode_shifts(chart: Dictionary, level: int, values: Dictionary):
+	if not chart.has("timing_us"):
+		if values.is_empty(): return
+		chart.timing_us = [[],[],[],[]]
+	var keys := values.keys()
+	keys.sort()
+	var rows := []
+	for key in keys:
+		if values[key] != 0: rows.append([key.x,key.y,values[key]])
+	chart.timing_us[level] = rows
+	if chart.timing_us.all(func(group): return group.is_empty()): chart.erase("timing_us")
+
+static func shift_ok(tempo: Tempo, head: int, tail: int, us: int, length := INF) -> bool:
+	# Keep adjacent grid cells ordered, including across a tempo change.
+	var shift := us / 1e6
+	for tick in [head,tail]:
+		var adjusted := tempo.seconds(tick) + shift
+		if adjusted < 0 or adjusted >= length: return false
+		if adjusted <= tempo.seconds(tick - 0.5) or adjusted >= tempo.seconds(tick + 0.5): return false
+	return true
+
+static func valid_shifts(chart: Dictionary, level: int, notes: Dictionary, length := INF) -> bool:
+	if not chart.has("timing_us"): return true
+	if not chart.timing_us is Array or chart.timing_us.size()!=4 or not chart.timing_us[level] is Array: return false
+	var tempo := Tempo.new(chart.bpm,chart.get("offset_ms",0)/1000.0,chart.get("bpm_changes",[]))
+	var tails := holds(chart,level)
+	var seen := {}
+	for row in chart.timing_us[level]:
+		if not row is Array or row.size()!=3: return false
+		for value in row:
+			if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or absf(value)>2147483647 or int(value)!=value: return false
+		var key := Vector2i(row[0],row[1])
+		if seen.has(key) or not key.y in notes.get(key.x,[]): return false
+		if not shift_ok(tempo,key.x,tails.get(key,key.x),row[2],length): return false
+		seen[key] = true
+	return true
 
 static func encode_holds(chart: Dictionary, level: int, tails: Dictionary):
 	if not chart.has("holds"):
@@ -264,6 +312,7 @@ static func valid(chart) -> bool:
 		var notes := {}
 		if not _read_pattern(chart, i, notes): return false
 		if chart.has("holds") and not _valid_holds(chart.holds[i], notes): return false
+		if not valid_shifts(chart,i,notes): return false
 	return true
 
 static func folders() -> PackedStringArray:

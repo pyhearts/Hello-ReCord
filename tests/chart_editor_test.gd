@@ -128,11 +128,17 @@ func _run():
 	check(editor.patterns[3][0] == [1,4], "Remove only one hold by body")
 	editor.undo()
 	timeline.select_region(0,0,0,5)
+	editor._nudge(-100)
+	check(editor.shifts[3].size()==3,"Fine timing applies to selection")
+	editor.undo()
+	check(editor.shifts[3].is_empty(),"Undo fine timing")
+	editor.redo()
 	editor._copy()
 	editor.seek(2.25)
 	editor._paste()
 	check(editor.patterns[3][192] == [0,1,4] and timeline.tail_at(192,0) == 336, "Paste holds and chord")
 	editor._move_selection(0,0,true)
+	check(editor.shifts[3].get(Vector2i(192,5))==-100,"Paste and mirror preserve fine timing")
 	check(editor.patterns[3][192] == [2,3,5] and timeline.tail_at(192,3) == 336,"Mirror FX and normal notes")
 	editor.undo()
 	editor.undo()
@@ -268,9 +274,14 @@ func test_play(chart: Dictionary):
 	game.clock = game.notes[1].time
 	game.set_lane(0,true)
 	check(game.counts == [1,0,0,0,1] and game.active.size() == 1, "Nearest jack wins, earlier note missed once")
-	game.clock = game.notes[2].time + 0.12
+	# A late note continues below the judgement line at the same velocity.
+	game.clock = game.notes[2].time
 	game.position_note(game.notes[2])
-	check(game.notes[2].bar.position.y < game.note_area.size.y,"Late note visible at 5x")
+	var at_line: float = game.notes[2].bar.position.y
+	game.clock += 0.12
+	game.position_note(game.notes[2])
+	var distance: float = game.travel_distance * game.run.speed * 0.12 / game.NOTE_TRAVEL_SECONDS
+	check(absf(game.notes[2].bar.position.y - at_line - distance)<0.01,"Constant speed after crossing at 5x")
 	game.data = {"title":"Pause", "bpm":120,"charts":["","","","0"],"holds":[[],[],[],[[0,0,96]]]}
 	game.start()
 	game.lead_in = 1

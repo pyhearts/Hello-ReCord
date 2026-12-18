@@ -25,6 +25,7 @@ const COLORS = [Color("f0ead2"), Color("a3ccbc"), Color("a3ccbc"), Color("f0ead2
 @onready var baseline: float = $Window/Playhead.position.y + 1
 var notes: Dictionary
 var tails: Dictionary
+var shifts := {}
 var heads := [[], [], [], [], [], []]
 var drag_lane := -1
 var anchor_tick := -1
@@ -88,6 +89,11 @@ func configure(pattern: Dictionary, endings: Dictionary, sc: bool, division: int
 func _y(tick: int) -> float:
 	return origin - tick * scale_y
 
+func _note_y(tick: int, lane: int, head: int) -> float:
+	var us: int = shifts.get(Vector2i(head,lane),0)
+	if not us: return _y(tick)
+	return origin - tempo.tick_at(tempo.seconds(tick) + us / 1e6) * scale_y
+
 func _tick(y: float) -> int:
 	return roundi((origin - y) / (scale_y * stride)) * stride
 
@@ -114,8 +120,8 @@ func can_place(tick: int, lane: int, tail: int) -> bool:
 
 func _body_position(body: Control, tick: int, lane: int, tail: int, color: Color):
 	var track: Control = lanes[lane]
-	body.position = Vector2(track.position.x + 9, _y(tail))
-	body.size = Vector2(track.size.x - 18, (tail - tick) * scale_y)
+	body.position = Vector2(track.position.x + 9, _note_y(tail,lane,tick))
+	body.size = Vector2(track.size.x - 18, _note_y(tick,lane,tick) - body.position.y)
 	body.modulate = color
 
 func _display_holds(first: int, end: int):
@@ -147,7 +153,7 @@ func _bar_position(bar: Control, tick: int, lane: int):
 		if _has_note(tick - gap, lane) or _has_note(tick + gap, lane):
 			height = maxf(1.0, gap * scale_y - 1.0)
 			break
-	bar.position = Vector2(track.position.x + 2, _y(tick) - height / 2.0)
+	bar.position = Vector2(track.position.x + 2, _note_y(tick,lane,tick) - height / 2.0)
 	bar.size = Vector2(track.size.x - 4, 16)
 	bar.scale.y = height / 16.0
 	bar.color = SELECTED if selection.has(Vector2i(tick,lane)) else COLORS[lane]
@@ -213,8 +219,8 @@ func _pick(pos: Vector2, lane: int, erase_only := false) -> int:
 	var center := (origin - pos.y) / scale_y
 	var picked := -1 if erase_only else _tick(pos.y)
 	var distance := 8.01 if erase_only else minf(8.01, absf(_y(picked) - pos.y))
-	for tick in range(maxi(0, ceili(center - 8 / scale_y)), floori(center + 8 / scale_y) + 1):
-		var d := absf(_y(tick) - pos.y)
+	for tick in range(maxi(0, ceili(center - 8 / scale_y - 0.5)), floori(center + 8 / scale_y + 0.5) + 1):
+		var d := absf(_note_y(tick,lane,tick) - pos.y)
 		if d < distance and (_has_note(tick, lane) or (not erase_only and d <= 4 and notes.has(tick))):
 			distance = d
 			picked = tick
@@ -227,7 +233,7 @@ func _hold_at(y: float, lane: int) -> int:
 	if index < 0: return -1
 	var tick: int = group[index]
 	var tail := tail_at(tick, lane)
-	return tick if tail > tick and y >= _y(tail) - 4 else -1
+	return tick if tail > tick and y >= _note_y(tail,lane,tick) - 4 else -1
 
 func _can_drag(span: Vector2i) -> bool:
 	# A backwards drag starting in a gap must not replace an earlier note.
@@ -348,7 +354,7 @@ func _gui_input(event):
 	var tick := _pick(pos, lane, true)
 	if tick == -1 and not erase: tick = _pick(pos,lane)
 	var body := _hold_at(pos.y, lane)
-	if body >= 0 and (not _has_note(tick, lane) or absf(_y(tick) - pos.y) > 8): tick = body
+	if body >= 0 and (not _has_note(tick, lane) or absf(_note_y(tick,lane,tick) - pos.y) > 8): tick = body
 	if not erase and event.ctrl_pressed:
 		if not _has_note(tick,lane): return
 		var key := Vector2i(tick,lane)
@@ -361,7 +367,7 @@ func _gui_input(event):
 		anchor_tick = _tick(pos.y)
 		display(playhead)
 		return
-	if _has_note(tick,lane) and tick != body and absf(_y(tick) - pos.y) > 8: return
+	if _has_note(tick,lane) and tick != body and absf(_note_y(tick,lane,tick) - pos.y) > 8: return
 	if erase:
 		if _has_note(tick, lane): edited.emit(tick, lane, -1)
 		return

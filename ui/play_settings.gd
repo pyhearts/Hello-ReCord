@@ -4,6 +4,8 @@ signal applied
 const DEFAULT = [KEY_S,KEY_D,KEY_L,KEY_SEMICOLON,KEY_SPACE,KEY_ALT]
 var keys := DEFAULT.duplicate()
 var waiting := -1
+var output_profile := ""
+@onready var output: HSlider = $Card/Output
 @onready var volume: HSlider = $Card/Volume
 @onready var offset: HSlider = $Card/Offset
 @onready var speed: HSlider = $Card/Speed
@@ -22,7 +24,18 @@ var waiting := -1
 func layout_mode_index() -> int:
 	return $Display/Layout.selected
 
+func refresh_output(config: ConfigFile):
+	var profile := preload("res://core/input_time.gd").device_key()
+	if profile == output_profile: return
+	output_profile = profile
+	var local := ConfigFile.new()
+	if FileAccess.file_exists("res://timing.local.cfg"): local.load("res://timing.local.cfg")
+	var measured: float = local.get_value("audio_sync",profile,0.0)
+	output.value = config.get_value("audio_sync",profile,measured)
+	output.tooltip_text = "Extra output delay for %s at %d Hz. Positive values delay notes and judgement." % [AudioServer.output_device,AudioServer.get_mix_rate()]
+
 func persist(config: ConfigFile):
+	config.set_value("audio_sync",output_profile,output.value)
 	for control in sliders:
 		config.set_value("display",str(control.name),control.value)
 	for key in ["Early","Late"]: config.set_value("display",key,$Display.get_node(key).color)
@@ -30,7 +43,7 @@ func persist(config: ConfigFile):
 	config.set_value("display","skin",skin.selected)
 	config.set_value("display","numbers",$Display/OffsetText.button_pressed)
 
-@onready var navigation := [volume,offset,speed,$Card/Key0,$Card/Key1,$Card/Key2,$Card/Key3,
+@onready var navigation := [volume,offset,speed,output,$Card/Key0,$Card/Key1,$Card/Key2,$Card/Key3,
 	$Card/Key4,$Card/Key5,$Card/Reset,visual,indicator,indicator_y,judge_y,cover,lift,dim,fx,
 	$Display/Layout,skin,$Display/Early,$Display/Late,$Display/History,$Display/OffsetText,$Card/Done]
 
@@ -56,7 +69,8 @@ func setup(config: ConfigFile):
 	offset.value = config.get_value("play","offset",0)
 	volume.value = config.get_value("play","volume",100)
 	speed.value = roundi(config.get_value("play","speed",2.5)*10)
-	for slider in [speed,offset,volume]:
+	refresh_output(config)
+	for slider in [speed,offset,volume,output]:
 		slider.value_changed.connect(func(_value): _update())
 	for i in 6:
 		$Card.get_node("Key"+str(i)).pressed.connect(_listen.bind(i))
@@ -69,9 +83,10 @@ func setup(config: ConfigFile):
 func _update():
 	for control in sliders:
 		var unit := "" if control == $Display/History else " ms" if control == visual else "%" if control in [indicator,fx,dim] else " px"
-		$Display.get_node(str(control.name)+"Value").text = str(int(control.value))+unit
+		$Display.get_node(str(control.name)+"Value").text = ("%.1f" % control.value if control == visual else str(int(control.value))) + unit
 	$Card/VolumeValue.text = "%d%%" % int(volume.value)
-	$Card/OffsetValue.text = "%+d ms" % int(offset.value)
+	$Card/OffsetValue.text = "%+.1f ms" % offset.value
+	$Card/OutputValue.text = "%+.1f ms" % output.value
 	$Card/SpeedValue.text = "%.1f×" % (speed.value / 10.0)
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001,volume.value / 100.0)))
 	AudioServer.set_bus_mute(0,volume.value == 0)
@@ -106,7 +121,9 @@ func handle(event: InputEventKey) -> bool:
 			navigation[posmod(index+(-1 if backwards else 1),navigation.size())].grab_focus()
 			return true
 		if focus is HSlider and event.keycode in [KEY_LEFT,KEY_RIGHT]:
-			focus.value += focus.step*(10 if event.shift_pressed else 1)*(1 if event.keycode==KEY_RIGHT else -1)
+			var step: float = focus.step
+			if focus in [offset,visual,output] and not event.ctrl_pressed: step = 1.0
+			focus.value += step*(10 if event.shift_pressed else 1)*(1 if event.keycode==KEY_RIGHT else -1)
 			return true
 		return false
 	if event.echo: return true

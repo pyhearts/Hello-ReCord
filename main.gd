@@ -12,7 +12,7 @@ var replaying := false
 var preferred_level := 3
 @onready var scoreboard = $Menu/ChartInfo/Scoreboard
 var stats := RunStats.new()
-var visual_ms := 0
+var visual_ms := 0.0
 var auto := false
 var lane_mode := 0
 var audio_done := false
@@ -59,7 +59,7 @@ var testing := false
 var test_start := 0.0
 var test_end := 0.0
 var resume_seconds := 0.0
-var offset_ms := 0
+var offset_ms := 0.0
 var fast := 0
 var slow := 0
 var error_sum := 0.0
@@ -99,7 +99,11 @@ var peak := 0
 var counts := [0,0,0,0,0]
 var points := 0
 var clock := 0.0
-var latency := 0.0
+var audio_clock := preload("res://core/audio_clock.gd").new()
+var input_time := preload("res://core/input_time.gd").new()
+var output_ms := 0.0
+var play_delay := 0.0
+var clock_tick_us := 0
 var held := [false,false,false,false,false,false]
 var alt_down := false
 var fallback_down := false
@@ -158,6 +162,7 @@ func _ready():
 	settings.applied.connect(_apply_settings)
 	$Menu/Options.pressed.connect(func():
 		settings.speed.value = roundi(speed*10)
+		settings.refresh_output(config)
 		settings.show())
 	$Menu/Search.text_changed.connect(func(_text): _filter(last_id))
 	$Menu/Search.text_submitted.connect(func(_text):
@@ -176,8 +181,9 @@ func _ready():
 func _apply_settings():
 	bindings = settings.keys.duplicate()
 	speed = settings.speed.value / 10.0
-	offset_ms = int(settings.offset.value)
-	visual_ms = int(settings.visual.value)
+	offset_ms = settings.offset.value
+	visual_ms = settings.visual.value
+	$ChartEditor.output_ms = settings.output.value
 	$ChartEditor.record_offset_ms = offset_ms
 	effects.strength = settings.fx.value / 100.0
 	timing.limit = int(settings.get_node("Display/History").value)
@@ -255,6 +261,8 @@ func _filter(id: String):
 	menu()
 
 func open_editor():
+	settings.refresh_output(config)
+	$ChartEditor.output_ms = settings.output.value
 	_stop_analysis()
 	preview.stop()
 	state = EDITOR
@@ -674,6 +682,7 @@ func start():
 	missed_bars.clear()
 	var pattern := Store.decode(data,level)
 	var tails := Store.holds(data,level)
+	var shifts := Store.shifts(data,level)
 	var tempo := Tempo.new(data.bpm,data.get("offset_ms",0)/1000.0,data.get("bpm_changes",[]))
 	song_tempo = tempo
 	segment = -1
@@ -681,13 +690,18 @@ func start():
 	run_last = test_end if testing else practice_to if practice else music.stream.get_length()
 	chart_end = 0.0
 	for tick in pattern:
-		var original := tempo.seconds(tick)
-		if original < run_first-0.000001 or original >= run_last-0.000001: continue
 		for lane in pattern[tick]:
-			var tail := minf(run_last,tempo.seconds(tails.get(Vector2i(tick,lane),tick)))
+			var key := Vector2i(tick,lane)
+			var shift := float(shifts.get(key,0)) / 1e6
+			var original := tempo.seconds(tick) + shift
+			if original < run_first-0.000001 or original >= run_last-0.000001: continue
+			var tail := minf(run_last,tempo.seconds(tails.get(key,tick)) + shift)
 			var adjust := run.offset/1000.0
 			notes.append({"index":notes.size(),"raw":original,"time":original+adjust,"lane":run.layout[lane],"end":tail+adjust,"tick":tick})
 			chart_end = maxf(chart_end,tail)
+	if not shifts.is_empty():
+		notes.sort_custom(func(a,b): return a.time < b.time if a.time != b.time else a.index < b.index)
+		for index in notes.size(): notes[index].index = index
 	if notes.is_empty() and not testing:
 		menu()
 		return
@@ -714,9 +728,15 @@ func start():
 	points = 0
 	combo = 0
 	peak = 0
+	settings.refresh_output(config)
+	output_ms = settings.output.value
+	play_delay = maxf(0,AudioServer.get_output_latency() + output_ms / 1000.0)
+	if not auto and not replaying: input_time.reset()
+	else: input_time.enabled = false
 	var first := run_first
 	lead_in = maxf(0.0,maxf(1.5,NOTE_TRAVEL_SECONDS/run.speed) + first - minf(notes[0].time,notes[0].raw + run.visual/1000.0))
-	clock = first - lead_in
+	clock = first - maxf(lead_in, play_delay)
+	clock_tick_us = Time.get_ticks_usec()
 	display_score = 0
 	counts.fill(0)
 	reset_keys()
@@ -724,10 +744,14 @@ func start():
 	board.get_node("Feedback").modulate.a = 0
 	timing.clear()
 	update_score()
-	latency = AudioServer.get_output_latency()
 	music.stop()
 	music.stream_paused = false
-	if lead_in == 0: music.play(run_first)
+	if lead_in <= play_delay: _play_music()
+
+func _play_music():
+	lead_in = 0.0
+	audio_clock.begin(run_first, output_ms)
+	music.play(run_first)
 
 func score():
 	return roundi(10000.0*points/notes.size())
@@ -800,8 +824,8 @@ func _feedback_for(note: Dictionary, grade: int, suffix: String, error: float):
 	else: timing.show_offset(error,HIT_WINDOW,GRADE_COLORS[grade])
 	if grade != worst.grade: timing.represent(worst.grade,worst.error,HIT_WINDOW,GRADE_COLORS[worst.grade])
 
-func judge(note, grade, offset := 0.0):
-	if _recording(): run.add(song_time(),Replay.RESULT,note.index,grade,offset)
+func judge(note, grade, offset := 0.0, at := INF):
+	if _recording(): run.add(clock if is_inf(at) else at,Replay.RESULT,note.index,grade,offset)
 	active.erase(note)
 	if grade == 4 and music.playing:
 		# Keep scrolling after the timing window closes, without accepting more hits.
@@ -848,12 +872,16 @@ func _flash_grade(grade: int, suffix: String):
 	feedback.tween_property(popup,"scale",Vector2.ONE,0.12).from(Vector2.ONE*1.05)
 	feedback.tween_property(popup,"modulate:a",0.0,0.18).set_delay(0.31)
 
-func song_time():
-	if lead_in > 0 or audio_done: return clock
-	return maxf(clock,music.get_playback_position()+AudioServer.get_time_since_last_mix()-latency)
+func song_time(event_us := -1) -> float:
+	if state != PLAY: return clock
+	if lead_in > 0 or audio_done:
+		if event_us < 0: return clock
+		return clock + (event_us - clock_tick_us) / 1e6
+	# Historical events must be allowed to precede the last rendered frame.
+	if event_us >= 0: return audio_clock.at(event_us)
+	return maxf(clock, audio_clock.at(Time.get_ticks_usec()))
 
-func hit(lane):
-	var now: float = song_time()
+func hit(lane, now: float):
 	var target: Dictionary = {}
 	var skipped := []
 	var closest := INF
@@ -875,12 +903,12 @@ func hit(lane):
 		if not target.is_empty(): skipped.append(target)
 		target = note
 		closest = absf(diff)
-	for note in skipped: judge(note,4)
+	for note in skipped: judge(note,4,0.0,now)
 	if target.is_empty(): return
 	var grade := Rules.grade(closest)
 	var offset: float = now - target.time
 	if not target.has("body"):
-		judge(target,grade,offset)
+		judge(target,grade,offset,now)
 		return
 	if _recording(): run.add(now,Replay.HOLD,target.index,grade,offset)
 	_begin_hold(target,grade,offset)
@@ -899,11 +927,11 @@ func _begin_hold(target: Dictionary, grade: int, offset: float):
 	_flash_grade(chord[target.time].grade,"")
 	burst(lane,grade)
 
-func release_hold(lane: int):
+func release_hold(lane: int, now: float):
 	for note in active:
 		if note.lane != lane or not note.has("grade"): continue
-		var complete := Rules.release_ok(note,song_time())
-		judge(note, note.grade if complete else 4, note.offset)
+		var complete := Rules.release_ok(note,now)
+		judge(note, note.grade if complete else 4, note.offset,now)
 		return
 
 func position_note(note):
@@ -935,15 +963,19 @@ func _process(delta):
 		if resume_seconds <= 0: resume_game()
 		return
 	if state != PLAY: return
+	# A Windows message can still be queued while the frame begins. Keep
+	# the note one more frame, but judge strictly against its event timestamp.
+	var previous_clock := clock
+	clock_tick_us = Time.get_ticks_usec()
 	if lead_in > 0:
 		lead_in = maxf(0,lead_in-delta)
-		clock = run_first - lead_in
-		if lead_in == 0: music.play(run_first)
+		clock = run_first - maxf(lead_in,play_delay)
+		if lead_in <= play_delay: _play_music()
 	elif audio_done or not music.playing:
 		audio_done = true
 		clock += delta
 	else:
-		clock = song_time()
+		clock = maxf(clock, audio_clock.update(music))
 		if (testing or practice) and clock >= run_last:
 			music.stop()
 			audio_done = true
@@ -984,7 +1016,7 @@ func _process(delta):
 				judge(note, note.grade if Rules.release_ok(note,clock) else 4, note.offset)
 			else:
 				position_note(note)
-		elif clock - note.time > HIT_WINDOW:
+		elif clock - note.time > HIT_WINDOW and (not input_time.enabled or auto or previous_clock - note.time > HIT_WINDOW):
 			judge(note,4)
 		else:
 			position_note(note)
@@ -1012,6 +1044,8 @@ func finish():
 	state = RESULT
 	$Game.hide()
 	var ranked := _recording()
+	if not auto and not replaying:
+		settings.offset.tooltip_text = "Last section  /  GameInput: %d    Godot: %d" % [input_time.matched,input_time.fallback]
 	var saved := true
 	var new_record: bool = ranked and score() > previous_best
 	if ranked:
@@ -1087,6 +1121,10 @@ func resume_game():
 	$Game/Countdown.hide()
 	$PauseMenu.hide()
 	state = PLAY
+	clock_tick_us = Time.get_ticks_usec()
+	if lead_in == 0 and not audio_done:
+		audio_clock.begin(clock + play_delay, output_ms)
+	if not replaying and not auto: input_time.reset()
 	if replaying:
 		music.stream_paused = false
 		return
@@ -1114,13 +1152,14 @@ func reset_keys():
 	alt_down = false
 	fallback_down = false
 
-func set_lane(i, down):
+func set_lane(i, down, event_us := -1):
 	if replaying or auto or (i >= 4 and not has_fx): return
 	if held[i] == down: return
-	if _recording(): run.add(song_time(),Replay.KEY_DOWN_EVENT if down else Replay.KEY_UP_EVENT,i)
+	var now := song_time(event_us)
+	if _recording(): run.add(now,Replay.KEY_DOWN_EVENT if down else Replay.KEY_UP_EVENT,i)
 	_show_key(i,down)
-	if down: hit(i)
-	else: release_hold(i)
+	if down: hit(i,now)
+	else: release_hold(i,now)
 
 func _show_key(i: int, down: bool):
 	held[i] = down
@@ -1133,23 +1172,24 @@ func _show_key(i: int, down: bool):
 				beam.modulate.a = 1.0
 
 
-func set_alt(down):
+func set_alt(down, event_us := -1):
 	alt_down = down
-	set_lane(5,alt_down or fallback_down)
+	set_lane(5,alt_down or fallback_down,event_us)
 
-func play_key(event: InputEventKey):
+func play_key(event: InputEventKey, received_us: int):
+	if auto: return
 	var key = event.keycode
 	var physical = event.physical_keycode
 	if bindings[5] == KEY_ALT and KEY_ALT in [key,physical,event.key_label]:
-		set_alt(event.pressed)
+		set_alt(event.pressed,input_time.event_us(event,received_us))
 		return
 	if _fallback() and KEY_K in [key,physical]:
 		fallback_down = event.pressed
-		set_lane(5,alt_down or fallback_down)
+		set_lane(5,alt_down or fallback_down,input_time.event_us(event,received_us))
 		return
 	var lane = bindings.find(physical)
 	if lane < 0: lane = bindings.find(key)
-	if lane >= 0: set_lane(lane,event.pressed)
+	if lane >= 0: set_lane(lane,event.pressed,input_time.event_us(event,received_us))
 
 func update_keys(delta):
 	# A modifier can be visible to Input even if the window missed its key event.
@@ -1183,6 +1223,7 @@ func move_track(step: int):
 	select_track(step)
 
 func _input(event):
+	var received_us := Time.get_ticks_usec()
 	if state == EDITOR: return
 	if state==MENU and $Menu/Keyboard.visible:
 		if event is InputEventKey:
@@ -1298,7 +1339,7 @@ func _input(event):
 		else: pause_game()
 		return
 	if state == PLAY and key != KEY_ESCAPE:
-		if not replaying: play_key(event)
+		if not replaying: play_key(event, received_us)
 		get_viewport().set_input_as_handled()
 		return
 	if not event.pressed: return

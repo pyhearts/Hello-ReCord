@@ -8,8 +8,8 @@ enum { KEY_UP_EVENT, KEY_DOWN_EVENT, HOLD, RESULT }
 var events: Array = []
 var cursor := 0
 var layout: Array = []
-var offset := 0
-var visual := 0
+var offset := 0.0
+var visual := 0.0
 var speed := 2.5
 var mode := 0
 
@@ -57,9 +57,10 @@ func load_run(key: String, id: String) -> bool:
 	if not data[2] is Array or data[2].size()!=6: return false
 	for lane in 6:
 		if not lane in data[2] or not data[2][lane] is int: return false
-	for i in [3,4,6]:
-		if not data[i] is int: return false
-	if absi(data[3])>200 or absi(data[4])>200 or data[6]<0 or data[6]>2: return false
+	# Older recordings store offsets as integer milliseconds.
+	for i in [3,4]:
+		if typeof(data[i]) not in [TYPE_FLOAT,TYPE_INT] or not is_finite(data[i]) or absf(data[i])>200: return false
+	if not data[6] is int or data[6]<0 or data[6]>2: return false
 	if not data[5] is float or not is_finite(data[5]) or data[5]<0.59 or data[5]>5.01: return false
 	if not data[7] is Array: return false
 	layout=data[2]

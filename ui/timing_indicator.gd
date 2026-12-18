@@ -25,14 +25,14 @@ func clear() -> void:
 	_refresh_history()
 
 func show_offset(seconds: float, hit_window: float, color: Color) -> void:
-	var ms := roundi(seconds * 1000.0)
+	var ms := snappedf(seconds * 1000.0,0.1)
 	var ratio := clampf(seconds / hit_window, -1.0, 1.0)
 	var x := (ratio + 1.0) * size.x * 0.5
 	_record(x, color)
 	$Marker.position.x = roundf(x - $Marker.size.x * 0.5)
 	$Marker.show()
 	$Marker.modulate = color
-	$Offset.text = "%+d ms" % ms if ms != 0 else "0 ms"
+	$Offset.text = "%+.1f ms" % ms if ms != 0 else "0.0 ms"
 	$Fast.modulate.a = 1.0 if ms < 0 else 0.55
 	$Slow.modulate.a = 1.0 if ms > 0 else 0.55
 	_highlight(true)
@@ -55,7 +55,8 @@ func represent(grade: int, error: float, window: float, color: Color):
 	else:
 		$Marker.show()
 		$Marker.position.x = (1.0+clampf(error/window,-1,1))*size.x/2-$Marker.size.x/2
-		$Offset.text = "%+d ms" % roundi(error*1000)
+		var ms := snappedf(error * 1000.0,0.1)
+		$Offset.text = "%+.1f ms" % ms if ms != 0 else "0.0 ms"
 		$Fast.modulate.a = 1 if error < 0 else 0.55
 		$Slow.modulate.a = 1 if error > 0 else 0.55
 		$Marker.modulate = color

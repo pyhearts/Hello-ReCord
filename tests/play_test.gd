@@ -39,10 +39,22 @@ func _run():
 	var idx := -1
 	for i in game.catalog.size():
 		if game.catalog[i].id=="record_afterglow": idx=i
-	check(idx>=0,"Demo present")
-	if idx<0:
-		quit(1)
-		return
+	# Custom-only installations omit the bundled demo. Exercise the same
+	# transport, tempo, practice, tap, FX and hold paths with an in-memory chart.
+	if idx < 0:
+		if game.catalog.is_empty():
+			push_error("Gameplay test needs a song of at least 40 seconds.")
+			quit(1)
+			return
+		idx = 0
+		var fixture: Dictionary = game.catalog[idx].duplicate(true)
+		fixture.chart = {"title":"Timing test", "bpm":144.0, "offset_ms":1500, "preview_ms":28167,
+			"bpm_changes":[{"tick":6144,"bpm":120},{"tick":7680,"bpm":156}],
+			"charts":["0--1--2-3","00--11--2233","[03][12]--[03]","[AB]--[03]--[12]"+"-".repeat(152)+"[32]"],
+			"holds":[[],[],[],[[0,4,48],[0,5,48]]]}
+		fixture.erase("revisions")
+		game.all_songs[game.all_songs.find(game.catalog[idx])] = fixture
+		game.catalog[idx] = fixture
 	game.track = idx
 	game.select_track()
 	game._stop_analysis()

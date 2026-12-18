@@ -69,8 +69,19 @@ func _analyze(decoder: AudioStreamPlayback, length: float, rate: int) -> Diction
 			max_peak = maxf(max_peak, peaks[-1])
 			rms.append(sqrt(sum / (last - first)))
 			maximum = maxf(maximum, rms[-1])
+	var onset := -1.0
+	if not cancel.try_wait():
+		var coarse := _detect(rms, maximum)
+		if coarse >= 0:
+			# Recheck just the onset at sample resolution. The waveform and
+			# beat estimator still need only 250 bins per second.
+			var first := maxi(0,coarse - 80)
+			decoder.stop()
+			decoder.start(first / 1000.0)
+			var detail := decoder.mix_audio(1.0, ceili(rate * 0.1))
+			onset = _refine(detail, rate, first, coarse, maxf(0.0001,maximum * 0.018))
 	decoder.stop()
-	return {"estimate":Estimate.estimate(rms) if estimate and not cancel.try_wait() else {}, "peaks":peaks, "rms":rms, "peak":max_peak, "onset":_detect(rms, maximum),
+	return {"estimate":Estimate.estimate(rms) if estimate and not cancel.try_wait() else {}, "peaks":peaks, "rms":rms, "peak":max_peak, "onset":onset,
 		"gain_db":_gain_db(rms, channel_peak)}
 
 # Use one gain per song so the dynamics inside the track stay intact.
@@ -109,3 +120,12 @@ static func _detect(rms: PackedFloat32Array, maximum: float) -> int:
 			start -= 1
 		return roundi(start * 1000.0 / BINS_PER_SECOND)
 	return -1
+
+static func _refine(frames: PackedVector2Array, rate: int, start_ms: int, coarse_ms: int, threshold: float) -> float:
+	var first := maxi(0, floori((coarse_ms - start_ms - 4) * rate / 1000.0))
+	var last := mini(frames.size(), ceili((coarse_ms - start_ms + 8) * rate / 1000.0))
+	var gate := threshold * threshold * 0.32
+	for i in range(first,last):
+		if frames[i].length_squared() >= gate:
+			return snappedf(start_ms + i * 1000.0 / rate, 0.001)
+	return float(coarse_ms)
