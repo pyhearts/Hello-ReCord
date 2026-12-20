@@ -4,6 +4,7 @@ signal edited(tick: int, lane: int, tail: int)
 signal settle_scroll
 signal edit_rejected(message: String)
 signal seek_tick(tick: int)
+signal seek_onset(seconds: float)
 signal move_selection(ticks: int, columns: int)
 signal preview_move(ticks: int, columns: int)
 const ORDER = [4,0,1,2,3,5]
@@ -19,6 +20,16 @@ var playhead := 0.0
 const Store = preload("res://song_store.gd")
 const Analysis = preload("res://ui/audio_analysis.gd")
 @onready var wave: ShaderMaterial = $Window/Waveform.material
+const MARKER = preload("res://ui/onset_marker.tscn")
+const ACCENT := 0.70
+var onset_bins := PackedInt32Array()
+var strengths := PackedFloat32Array()
+var onset_mode := 0
+enum WaveView { MIX, MELODY, BASS, DRUMS, SPLIT }
+var wave_view := WaveView.SPLIT
+var has_layers := false
+var onset_parts := PackedByteArray()
+var hovered: ColorRect
 const BAR = Store.TICKS_PER_BAR
 const QUARTER = BAR / 4
 const ROW = preload("res://ui/beat_row.tscn")
@@ -50,27 +61,161 @@ var limit := 0
 var last_tick := 0
 
 func _ready():
-	mouse_exited.connect($Window/Ghost.hide)
+	mouse_exited.connect(func():
+		$Window/Ghost.hide()
+		_highlight(null))
+
+func set_wave_style(opacity: float, mode: int, view: int):
+	wave_view = view
+	wave.set_shader_parameter("view",wave_view if has_layers else WaveView.MIX)
+	$Window/Waveform.modulate.a = opacity
+	$Window/Onsets.modulate.a = sqrt(opacity)
+	onset_mode = mode
+	wave.set_shader_parameter("emphasis",mode != 2)
+	wave.set_shader_parameter("threshold",ACCENT if mode == 1 else 0.0)
+	if $Window/Waveform.visible: display(playhead)
 
 func set_waveform(data: Dictionary):
 	$Window/Waveform.hide()
+	$Window/Onsets.hide()
+	_highlight(null)
+	var attacks: Dictionary = data.get("attacks",{})
+	onset_bins = attacks.get("bins",PackedInt32Array())
+	strengths = attacks.get("strengths",PackedFloat32Array())
 	wave.set_shader_parameter("envelope", null)
+	wave.set_shader_parameter("layers",null)
+	has_layers = false
+	onset_parts.clear()
 	if data.is_empty() or data.peaks.is_empty(): return
 	var peaks: PackedFloat32Array = data.peaks
 	var rms: PackedFloat32Array = data.rms
 	var width := 1024
 	var height := ceili(peaks.size() / float(width))
 	var bytes := PackedByteArray()
-	bytes.resize(width * height * 2)
+	bytes.resize(width * height * 4)
 	var gain := 1.0 / maxf(0.01, data.peak)
+	# Centered 320 ms reference keeps headroom for peaks even during a
+	# compressed chorus. Retain original peak and RMS for the plain view.
+	var total := 0.0
+	var left := 0
+	var right := 0
 	for i in peaks.size():
-		bytes[2*i] = roundi(255 * peaks[i] * gain)
-		bytes[2*i+1] = roundi(255 * rms[i] * gain)
-	var image := Image.create_from_data(width, height, false, Image.FORMAT_RG8, bytes)
+		while right < mini(i+41,peaks.size()):
+			total += rms[right]
+			right += 1
+		if left < i-40:
+			total -= rms[left]
+			left += 1
+		var reference := maxf(0.02, maxf(0.10*data.peak,total/(right-left)))
+		bytes[4*i] = roundi(255 * peaks[i] * gain)
+		bytes[4*i+1] = roundi(255 * rms[i] * gain)
+		bytes[4*i+2] = roundi(255 * clampf(0.5*rms[i]/reference,0.0,1.0))
+	for j in onset_bins.size():
+		var at := onset_bins[j]
+		for i in range(at,mini(at+10,peaks.size())):
+			bytes[4*i+3] = roundi(255 * strengths[j] * (1.0-(i-at)*0.1))
+	var image := Image.create_from_data(width, height, false, Image.FORMAT_RGBA8, bytes)
 	wave.set_shader_parameter("envelope", ImageTexture.create_from_image(image))
 	wave.set_shader_parameter("bin_count", peaks.size())
 	wave.set_shader_parameter("height_px", $Window/Waveform.size.y)
+	var instruments: PackedVector3Array = data.get("layers",PackedVector3Array())
+	has_layers = instruments.size() == peaks.size()
+	if has_layers: _upload_layers(instruments,width,height)
+	wave.set_shader_parameter("view",wave_view if has_layers else WaveView.MIX)
 	$Window/Waveform.show()
+
+func _upload_layers(levels: PackedVector3Array, width: int, height: int):
+	var bytes := PackedByteArray()
+	bytes.resize(width*height*4)
+	# Use a robust ceiling per instrument, but don't amplify faint bleed
+	# to full scale when the source is almost absent.
+	var ceiling := Vector3.ZERO
+	var values := PackedFloat32Array()
+	values.resize(levels.size())
+	for part in 3:
+		for i in levels.size(): values[i] = levels[i][part]
+		values.sort()
+		ceiling[part] = maxf(values[floori(0.99*values.size())],values[-1]*0.45)
+	var floor_level := maxf(0.001,ceiling[ceiling.max_axis_index()]*0.3)
+	ceiling = ceiling.max(Vector3.ONE*floor_level)
+	for i in levels.size():
+		var scaled := (levels[i]/ceiling).clamp(Vector3.ZERO,Vector3.ONE)
+		for part in 3: bytes[i*4+part] = roundi(scaled[part]*255)
+	# In solo views, keep only markers with a rise in the selected part.
+	# The actual timestamps still come from the original audio.
+	for j in onset_bins.size():
+		var at := onset_bins[j]
+		var before := Vector3.ZERO
+		var after := Vector3.ZERO
+		for i in range(maxi(0,at-9),maxi(0,at-3)): before += levels[i]/6.0
+		for i in range(maxi(0,at-1),mini(at+6,levels.size())): after = after.max(levels[i])
+		var mask := 0
+		for part in 3:
+			if after[part]-before[part] > maxf(0.10*ceiling[part],before[part]*0.25):
+				mask |= 1 << (part+1)
+		onset_parts.append(mask)
+		# Alpha carries the part mask and the strong-accent flag. Brighten
+		# only the parts which actually attack together, for 12 ms.
+		for i in range(at,mini(at+3,levels.size())):
+			bytes[4*i+3] = mask | int(strengths[j]>=ACCENT)
+	var image := Image.create_from_data(width,height,false,Image.FORMAT_RGBA8,bytes)
+	wave.set_shader_parameter("layers",ImageTexture.create_from_image(image))
+
+func _display_onsets():
+	var group := $Window/Onsets
+	_highlight(null)
+	group.visible = onset_mode != 2 and group.modulate.a > 0 and not onset_bins.is_empty()
+	if not group.visible: return
+	var bottom: float = tempo.seconds((origin-$Window.size.y)/scale_y)
+	var first := onset_bins.bsearch(ceili(bottom*Analysis.BINS_PER_SECOND))
+	var count := 0
+	for i in range(first,onset_bins.size()):
+		var seconds := float(onset_bins[i])/Analysis.BINS_PER_SECOND
+		var y: float = origin-tempo.tick_at(seconds)*scale_y
+		if y < 0: break
+		if has_layers and wave_view in [WaveView.MELODY,WaveView.BASS,WaveView.DRUMS]:
+			if not (onset_parts[i] & (1 << wave_view)): continue
+		var strong := strengths[i] >= ACCENT
+		if onset_mode == 1 and not strong: continue
+		var mark := _pooled(group,MARKER,count)
+		mark.position.y = y-1
+		mark.size.x = 5.0 + 17.0*strengths[i]
+		mark.modulate = Color("ffca70") if strong else Color("68dcff")
+		mark.get_node("Guide").modulate.a = 1.0 if strong else 0.57
+		mark.set_meta("seconds",seconds)
+		count += 1
+	for i in range(count,group.get_child_count()): group.get_child(i).hide()
+
+func _marker_at(pos: Vector2) -> ColorRect:
+	var group := $Window/Onsets
+	if not group.visible or not group.get_rect().has_point(pos): return null
+	var best: ColorRect
+	var distance := 6.0
+	for mark in group.get_children():
+		if not mark.visible: break
+		var d := absf(mark.position.y+1-pos.y)
+		if d < distance:
+			distance = d
+			best = mark
+	return best
+
+func _highlight(mark: ColorRect):
+	if hovered == mark: return
+	if hovered:
+		hovered.get_node("Guide").color.a = 0.42
+		hovered.get_node("Guide").offset_right = -81
+	hovered = mark
+	if mark:
+		mark.get_node("Guide").color.a = 1.0
+		mark.get_node("Guide").offset_right = 0
+
+func _get_tooltip(pos: Vector2) -> String:
+	var mark := _marker_at(pos)
+	if not mark: return ""
+	var seconds: float = mark.get_meta("seconds")
+	var tick := roundi(tempo.tick_at(seconds)/stride)*stride
+	var delta_ms: float = (seconds-tempo.seconds(tick))*1000.0
+	return "Onset   %d:%06.3f    /    SNAP   %+.1f ms\nClick to seek to the sound" % [int(seconds/60),fmod(seconds,60),delta_ms]
 
 func configure(pattern: Dictionary, endings: Dictionary, sc: bool, division: int, seconds: float, start: float, length: float):
 	notes = pattern
@@ -182,6 +327,7 @@ func display(cursor: float):
 		wave.set_shader_parameter("segment_count",segments.size())
 		segments.resize(64)
 		wave.set_shader_parameter("segments",segments)
+		_display_onsets()
 	var first := maxi(0, floori((origin - $Window.size.y - 12) / scale_y))
 	var end := mini(last_tick + 1, ceili((origin + 12) / scale_y))
 	_display_holds(first, end)
@@ -208,6 +354,7 @@ func display(cursor: float):
 			if measure:
 				var s := floori(tempo.seconds(tick))
 				stamp.text = "%d:%02d" % [s / 60, s % 60]
+				stamp.offset_left = 637 if $Window/Onsets.visible else 620
 		if notes.has(tick):
 			for lane in notes[tick]:
 				var bar := _pooled($Window/Bars, NOTE, bars)
@@ -383,6 +530,7 @@ func show_move_preview(targets: Dictionary, timing: Dictionary, valid: bool):
 func _hover(pos: Vector2):
 	$Window/Ghost.hide()
 	$Window/DragBody.hide()
+	_highlight(_marker_at(pos) if drag_lane < 0 else null)
 	if moving:
 		mouse_default_cursor_shape = CURSOR_MOVE
 		var delta := _move_delta(pos)
@@ -411,6 +559,9 @@ func _hover(pos: Vector2):
 			$Window/DragBody.show()
 		return
 	mouse_default_cursor_shape = CURSOR_ARROW
+	if hovered:
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND
+		return
 	var lane := _lane(pos)
 	if lane < 0: return
 	var tick := _pick(pos, lane)
@@ -459,7 +610,9 @@ func _gui_input(event):
 	if not erase: cancel_drag()
 	if pos.x < $Track.position.x or pos.x >= $Track.get_rect().end.x:
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			seek_tick.emit(clampi(_tick(pos.y), 0, maxi(0, last_tick)))
+			var mark := _marker_at(pos)
+			if mark: seek_onset.emit(mark.get_meta("seconds"))
+			else: seek_tick.emit(clampi(_tick(pos.y), 0, maxi(0, last_tick)))
 		return
 	var lane := _lane(pos)
 	if lane < 0: return

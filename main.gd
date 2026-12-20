@@ -272,11 +272,15 @@ func open_editor():
 	$ChartEditor.game_keys=bindings.duplicate()
 	$ChartEditor.use_game_keys=config.get_value("editor","game_keys",false)
 	$ChartEditor.wave_index=clampi(config.get_value("editor","wave",0),0,3)
+	$ChartEditor.onset_mode=clampi(config.get_value("editor","onsets",0),0,2)
+	$ChartEditor.wave_view=clampi(config.get_value("editor","wave_view",4),0,4)
 	$ChartEditor.open(all_songs,maxi(0,index),level)
 
 func close_editor(id: String, difficulty_index: int):
 	config.set_value("editor","game_keys",$ChartEditor.use_game_keys)
 	config.set_value("editor","wave",$ChartEditor.wave_index)
+	config.set_value("editor","onsets",$ChartEditor.onset_mode)
+	config.set_value("editor","wave_view",$ChartEditor.wave_view)
 	preferred_level = difficulty_index
 	level = difficulty_index
 	$Menu/Search.text = ""
@@ -1379,6 +1383,3 @@ func _input(event):
 				KEY_Q: menu()
 		RESULT:
 			if key == KEY_ESCAPE: menu()
-
-
-

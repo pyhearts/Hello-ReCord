@@ -9,10 +9,7 @@ const BEAT := BAR / 4
 var thread := Thread.new()
 var cancel := Semaphore.new()
 var progress := 0
-var window := PackedFloat32Array()
-var reverse := PackedInt32Array()
-var roots := PackedVector2Array()
-var spectrum := PackedVector2Array()
+var fft := preload("res://core/window_fft.gd").new(N)
 var previous := PackedFloat32Array()
 var voices := PackedVector4Array()
 
@@ -26,41 +23,19 @@ func stop():
 		cancel.post()
 		thread.wait_to_finish()
 
-func _prepare():
-	window.resize(N)
-	reverse.resize(N)
-	roots.resize(N / 2)
-	spectrum.resize(N)
-	previous.resize(N / 2)
-	for i in N:
-		window[i] = 0.5 - 0.5 * cos(TAU * i / N)
-		reverse[i] = (reverse[i >> 1] >> 1) | ((i & 1) * (N / 2))
-		if i < N / 2: roots[i] = Vector2.from_angle(-TAU * i / N)
-
 # Hann-windowed FFT. Each frame stores level, positive spectral change,
 # estimated MIDI pitch and the share of power in the bass band.
 func _frame(samples: PackedFloat32Array, start: int, hz: float) -> Vector4:
 	for i in N:
-		spectrum[reverse[i]] = Vector2(samples[start+i] * window[i],0)
-	var half := 1
-	while half < N:
-		var step := N / (half * 2)
-		for base in range(0,N,half*2):
-			for j in half:
-				var a := spectrum[base+j]
-				var b := spectrum[base+j+half]
-				var w := roots[j*step]
-				var product := Vector2(w.x*b.x-w.y*b.y, w.y*b.x+w.x*b.y)
-				spectrum[base+j] = a + product
-				spectrum[base+j+half] = a - product
-		half *= 2
+		fft.spectrum[fft.reverse[i]] = Vector2(samples[start+i] * fft.window[i],0)
+	fft.transform()
 	var power := 0.0
 	var bass := 0.0
 	var flux := 0.0
 	var peak := 0
 	var loudest := 0.0
 	for k in range(2,N/2):
-		var p := spectrum[k].length_squared()
+		var p := fft.spectrum[k].length_squared()
 		power += p
 		var amplitude := sqrt(p)
 		flux += maxf(0,amplitude - previous[k])
@@ -100,7 +75,7 @@ func _pitch(k: int, hz: float) -> float:
 	return roundf(69.0 + 12.0 * log(frequency / 440.0) / log(2.0))
 
 func _analyze(decoder: AudioStreamPlayback, length: float, rate: int) -> Dictionary:
-	_prepare()
+	previous.resize(N / 2)
 	var factor := maxi(1,roundi(rate / 6000.0))
 	var period := float(HOP * factor) / rate
 	var samples := PackedFloat32Array()

@@ -31,7 +31,12 @@ var use_game_keys := false
 var transport_key := KEY_SPACE
 var pending_alt := false
 const WAVE_LEVELS := [65,35,0,100]
+const WaveView = preload("res://ui/chart_timeline.gd").WaveView
+const WAVE_COLORS := [Color("8ae1cf"),Color("65d4ff"),Color("c7a7ff"),Color("ffa669"),Color("d0fa72")]
+var wave_view := WaveView.SPLIT
 var wave_index := 0
+const ONSET_MODES := ["All", "Strong", "Off"]
+var onset_mode := 0
 const RATES = [1.0, 0.75, 0.5]
 var division := 8
 var endings: Array[Dictionary] = []
@@ -89,12 +94,21 @@ var original_level := 0
 @onready var editor_level := player.volume_db
 
 func _ready():
+	for button in $WaveViews.get_children():
+		button.pressed.connect(_select_wave.bind(button.get_index()))
 	$KeyMode.pressed.connect(func():
 		_record(false)
 		use_game_keys=not use_game_keys
 		_update_tools())
 	$Wave.pressed.connect(func():
 		wave_index=(wave_index+1)%WAVE_LEVELS.size()
+		_update_tools())
+	$Onsets.pressed.connect(func():
+		if not WAVE_LEVELS[wave_index]:
+			wave_index = 0
+			onset_mode = 0
+		else:
+			onset_mode = (onset_mode+1) % ONSET_MODES.size()
 		_update_tools())
 	$ZoomOut.pressed.connect(_zoom.bind(-0.25))
 	$ZoomReset.pressed.connect(_zoom.bind(0.0))
@@ -158,6 +172,9 @@ func _ready():
 	timeline.move_selection.connect(_move_selection)
 	timeline.preview_move.connect(_move_selection.bind(false, true))
 	timeline.seek_tick.connect(_seek_tick)
+	timeline.seek_onset.connect(func(seconds):
+		seek(seconds)
+		if not player.playing: _audition(seconds))
 	player.finished.connect(_on_finished)
 	$Scrub.toggled.connect(func(enabled):
 		if not enabled: _stop_audition())
@@ -201,6 +218,14 @@ func _ready():
 	for i in 4:
 		get_node("Level"+str(i)).pressed.connect(set_level.bind(i))
 
+func _select_wave(view: int):
+	if not WAVE_LEVELS[wave_index]:
+		wave_index = 0
+	elif wave_view == view:
+		view = WaveView.SPLIT
+	wave_view = view
+	_update_tools()
+
 func _update_tools():
 	edit_keys = game_keys.duplicate() if use_game_keys else EDIT_KEYS.duplicate()
 	transport_key=KEY_SPACE
@@ -225,7 +250,14 @@ func _update_tools():
 	$KeyMode.text="Keys   /   Game" if use_game_keys else "Keys   /   Editor"
 	$KeyMode.modulate=Color("d0fa72") if use_game_keys else Color.WHITE
 	$Wave.text="Wave   %d%%" % WAVE_LEVELS[wave_index] if WAVE_LEVELS[wave_index] else "Wave   Off"
-	timeline.get_node("Window/Waveform").modulate.a=WAVE_LEVELS[wave_index]/100.0
+	var mode := onset_mode if WAVE_LEVELS[wave_index] else 2
+	$Onsets.text = "Onsets  " + ONSET_MODES[mode]
+	$Onsets.modulate = [Color("68dcff"),Color("ffca70"),Color.WHITE][mode]
+	for button in $WaveViews.get_children():
+		var index: int = button.get_index()
+		button.set_pressed_no_signal(index == wave_view and WAVE_LEVELS[wave_index] > 0)
+		button.modulate = WAVE_COLORS[index] if WAVE_LEVELS[wave_index] else Color("a8afaf")
+	timeline.set_wave_style(WAVE_LEVELS[wave_index]/100.0,mode,wave_view)
 	$ZoomReset.text="%d%%" % roundi(timeline.zoom*100)
 	$ZoomOut.disabled=timeline.zoom<=1.0
 	$ZoomIn.disabled=timeline.zoom>=3.0

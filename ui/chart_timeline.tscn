@@ -289,6 +289,13 @@ offset_right = 680
 offset_bottom = 504
 mouse_filter = 2
 
+[node name="Onsets" type="Control" parent="Window"]
+visible = false
+offset_left = 612
+offset_right = 636
+offset_bottom = 504
+mouse_filter = 2
+
 [node name="Holds" type="Control" parent="Window"]
 mouse_filter = 2
 

@@ -330,7 +330,7 @@ theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 [node name="KeyMode" type="Button" parent="."]
 offset_left = 300
 offset_top = 78
-offset_right = 448
+offset_right = 420
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -339,9 +339,9 @@ text = "Keys   /   Editor"
 tooltip_text = "Switch between game and editor key bindings"
 
 [node name="Wave" type="Button" parent="."]
-offset_left = 457
+offset_left = 860
 offset_top = 78
-offset_right = 582
+offset_right = 980
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -349,10 +349,21 @@ theme_override_font_sizes/font_size = 14
 text = "Wave   65%"
 tooltip_text = "Cycle waveform intensity, including off"
 
+[node name="Onsets" type="Button" parent="."]
+offset_left = 860
+offset_top = 111
+offset_right = 980
+offset_bottom = 136
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 14
+text = "Onsets  All"
+tooltip_text = "Cycle all attacks, strong attacks, or hide markers.\nGold = strong, blue = softer. Click marks on the right to audition."
+
 [node name="ZoomOut" type="Button" parent="."]
-offset_left = 594
+offset_left = 556
 offset_top = 78
-offset_right = 633
+offset_right = 596
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -361,9 +372,9 @@ text = "−"
 tooltip_text = "Zoom out  •  Ctrl + wheel"
 
 [node name="ZoomReset" type="Button" parent="."]
-offset_left = 637
+offset_left = 600
 offset_top = 78
-offset_right = 721
+offset_right = 680
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -372,9 +383,9 @@ text = "100%"
 tooltip_text = "Reset timeline zoom"
 
 [node name="ZoomIn" type="Button" parent="."]
-offset_left = 725
+offset_left = 684
 offset_top = 78
-offset_right = 764
+offset_right = 724
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -383,9 +394,9 @@ text = "+"
 tooltip_text = "Zoom in  •  Ctrl + wheel"
 
 [node name="PreviousNote" type="Button" parent="."]
-offset_left = 778
+offset_left = 449
 offset_top = 78
-offset_right = 876
+offset_right = 543
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -394,9 +405,9 @@ text = "‹   Note"
 tooltip_text = "Previous note  •  Page Up"
 
 [node name="NextNote" type="Button" parent="."]
-offset_left = 882
+offset_left = 737
 offset_top = 78
-offset_right = 980
+offset_right = 831
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -404,12 +415,84 @@ theme_override_font_sizes/font_size = 14
 text = "Note   ›"
 tooltip_text = "Next note  •  Page Down"
 
+[node name="WaveViews" type="Control" parent="."]
+offset_left = 300
+offset_top = 111
+offset_right = 831
+offset_bottom = 136
+mouse_filter = 2
+
+[node name="Mix" type="Button" parent="WaveViews"]
+offset_left = 149
+offset_right = 243
+offset_bottom = 25
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+text = "Mix"
+toggle_mode = true
+tooltip_text = "Full mix with all onset markers.\nClick again to return to split view."
+
+[node name="Melody" type="Button" parent="WaveViews"]
+offset_left = 245
+offset_right = 339
+offset_bottom = 25
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+text = "Melody"
+toggle_mode = true
+tooltip_text = "Estimated melodic and harmonic sounds.\nClick again to return to split view."
+
+[node name="Bass" type="Button" parent="WaveViews"]
+offset_left = 341
+offset_right = 435
+offset_bottom = 25
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+text = "Bass"
+toggle_mode = true
+tooltip_text = "Estimated bass and sustained low notes.\nClick again to return to split view."
+
+[node name="Drums" type="Button" parent="WaveViews"]
+offset_left = 437
+offset_right = 531
+offset_bottom = 25
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+text = "Drums"
+toggle_mode = true
+tooltip_text = "Estimated drums and short percussion.\nClick again to return to split view."
+
+[node name="Split" type="Button" parent="WaveViews"]
+offset_left = 0
+offset_right = 120
+offset_bottom = 25
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+text = "Split view"
+toggle_mode = true
+tooltip_text = "Compare the mix, melody, bass and drums on one time axis.\nWaveforms only. Playback uses the original mix."
+
 [node name="Timeline" parent="." instance=ExtResource("timeline")]
 offset_left = 300
-offset_top = 114
+offset_top = 140
 offset_right = 980
-offset_bottom = 658
-scale = Vector2(1, 0.9)
+offset_bottom = 684
+scale = Vector2(1, 0.853)
 
 
 [node name="Tools" type="ColorRect" parent="."]
