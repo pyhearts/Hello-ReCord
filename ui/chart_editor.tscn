@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://ui/chart_timeline.tscn" id="timeline"]
 
 [ext_resource type="Script" path="res://ui/density.gd" id="density"]
+[ext_resource type="PackedScene" path="res://ui/auto_chart.tscn" id="auto_chart"]
 
 [sub_resource type="StyleBoxFlat" id="button"]
 bg_color = Color(0.1882, 0.2627, 0.2706, 1)
@@ -138,8 +139,20 @@ theme_override_font_sizes/font_size = 22
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 theme_override_fonts/font = SubResource("bold")
 
-[node name="SongPicker" type="OptionButton" parent="."]
+[node name="Generate" type="Button" parent="."]
 offset_left = 435
+offset_top = 14
+offset_right = 542
+offset_bottom = 54
+text = "Auto chart"
+tooltip_text = "Generate and preview notes   /   Ctrl + A + I"
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
+
+[node name="SongPicker" type="OptionButton" parent="."]
+offset_left = 551
 offset_top = 14
 offset_right = 742
 offset_bottom = 54
@@ -1198,31 +1211,33 @@ offset_left = 20
 offset_top = 46
 offset_right = 118
 offset_bottom = 171
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 mouse_filter = 2
 vertical_alignment = 0
-text = "Shift + drag
-Ctrl + drag
+text = "Ctrl + drag
+Ctrl + click
+Drag note
 Ctrl + A
 Delete
 Esc"
 theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
-theme_override_constants/line_spacing = 4
+theme_override_constants/line_spacing = 1
 
 [node name="Actions0" type="Label" parent="Shortcuts/Sheet/Extra"]
 offset_left = 120
 offset_top = 46
 offset_right = 256
 offset_bottom = 171
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 mouse_filter = 2
 vertical_alignment = 0
 text = "Select area
-Move notes
+Toggle note
+Move selection
 Select all
 Delete selection
 Clear selection"
-theme_override_constants/line_spacing = 4
+theme_override_constants/line_spacing = 1
 
 [node name="Section1" type="Label" parent="Shortcuts/Sheet/Extra"]
 offset_left = 20
@@ -1674,4 +1689,7 @@ clip_text = true
 mouse_filter = 2
 theme_override_fonts/font = SubResource("body")
 theme_override_font_sizes/font_size = 14
+
+[node name="AutoChart" parent="." instance=ExtResource("auto_chart")]
+visible = false
 

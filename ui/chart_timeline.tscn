@@ -9,6 +9,14 @@
 resource_local_to_scene = true
 shader = ExtResource("wave")
 
+[sub_resource type="StyleBoxFlat" id="selection_box"]
+bg_color = Color(0.36, 0.81, 1, 0.15)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.39, 0.85, 1, 0.95)
+
 [node name="Timeline" type="Control"]
 offset_right = 680
 offset_bottom = 544
@@ -302,6 +310,17 @@ offset_bottom = 468
 visible = false
 modulate = Color(1, 1, 1, 0.43)
 
+[node name="MovePreview" type="Control" parent="Window"]
+visible = false
+modulate = Color(1, 1, 1, 0.76)
+mouse_filter = 2
+
+[node name="Holds" type="Control" parent="Window/MovePreview"]
+mouse_filter = 2
+
+[node name="Bars" type="Control" parent="Window/MovePreview"]
+mouse_filter = 2
+
 [node name="Playhead" type="ColorRect" parent="Window"]
 offset_left = 66
 offset_top = 459
@@ -320,7 +339,7 @@ position = Vector2(548, 1)
 polygon = PackedVector2Array(0, -6, -8, 0, 0, 6)
 color = Color(0.8157, 0.9804, 0.4471, 1)
 
-[node name="Region" type="ColorRect" parent="Window"]
+[node name="Region" type="Panel" parent="Window"]
 visible = false
-color = Color(0.36, 0.81, 1, 0.22)
+theme_override_styles/panel = SubResource("selection_box")
 mouse_filter = 2

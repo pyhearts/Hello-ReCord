@@ -67,6 +67,8 @@ var restore_path := ""
 var auto_quit := true
 var last_cue_tick := -1
 var clipboard := {}
+var select_all_time := -10000
+var prior_selection := {}
 var ratings := ["","","",""]
 var grids := [8,8,8,8]
 var notice := ""
@@ -117,6 +119,11 @@ func _ready():
 	sheet.get_node("Onsets").item_activated.connect(_choose_onset)
 	$Back.pressed.connect(request_close)
 	$Test.pressed.connect(_test)
+	$Generate.pressed.connect(_open_generator)
+	$AutoChart.test_requested.connect(_test_generated)
+	$AutoChart.apply_requested.connect(_apply_generated)
+	$AutoChart.dismissed.connect(func():
+		if dirty: $Autosave.start())
 	$BeatAudio.stream = _tone(1050)
 	$HitAudio.stream = _tone(1760)
 	$Help.toggled.connect(_show_shortcuts)
@@ -149,6 +156,7 @@ func _ready():
 	timeline.settle_scroll.connect(_finish_scroll)
 	timeline.edit_rejected.connect(_notice)
 	timeline.move_selection.connect(_move_selection)
+	timeline.preview_move.connect(_move_selection.bind(false, true))
 	timeline.seek_tick.connect(_seek_tick)
 	player.finished.connect(_on_finished)
 	$Scrub.toggled.connect(func(enabled):
@@ -276,6 +284,41 @@ func _cues():
 			$HitAudio.play()
 	last_cue_tick = tick
 
+func _open_generator():
+	if not player.stream: return fail("Choose an audio file first.")
+	if not $Bpm.text.is_valid_float() or not ($Bpm.text.to_float() >= 1 and $Bpm.text.to_float() <= 999) or not $Offset.text.is_valid_float() or not (_offset() >= 0 and _offset() < _length()):
+		return fail("Check BPM and offset before generating notes.")
+	_record(false)
+	_settle()
+	player.stop()
+	timeline.cancel_drag()
+	get_viewport().gui_release_focus()
+	$Autosave.stop()
+	for lane in 6:
+		var path := "Head" + str(lane)
+		var label: Label = $AutoChart/Sheet/Timeline.get_node(path)
+		label.text = timeline.get_node(path).text
+		label.add_theme_font_size_override("font_size",timeline.get_node(path).get_theme_font_size("font_size"))
+	var count := 0
+	for row in patterns[level].values(): count += row.size()
+	$AutoChart.open(player.stream,tempo,level,$SongTitle.text,count)
+
+func _test_generated(notes: Dictionary, tails: Dictionary, start: float):
+	_play_snapshot(notes,tails,{},start,_length())
+
+func _apply_generated(notes: Dictionary):
+	if notes.is_empty(): return
+	var before := {}
+	for tick in patterns[level]:
+		for lane in patterns[level][tick]:
+			before[Vector2i(tick,lane)] = timeline.tail_at(tick,lane)
+	var error := _batch_error(before,notes,{})
+	if not error.is_empty(): return fail(error)
+	_batch(before,notes)
+	timeline.clear_selection()
+	$AutoChart.dismiss()
+	_notice("%d notes applied" % notes.size())
+
 func _test():
 	_record(false)
 	if not player.stream or patterns[level].is_empty(): return fail("Add notes before testing.")
@@ -288,23 +331,26 @@ func _test():
 	if dirty: _write_draft()
 	var first := loop_a if $Loop.button_pressed else play_time
 	var last := loop_b if $Loop.button_pressed else _length()
+	_play_snapshot(patterns[level],endings[level],shifts[level],first,last)
+
+func _play_snapshot(notes: Dictionary, tails: Dictionary, timing: Dictionary, first: float, last: float):
 	var snapshot := chart.duplicate(true)
 	_put_metadata(snapshot)
 	snapshot.title = $SongTitle.text
 	snapshot.bpm = $Bpm.text.to_float()
 	snapshot.offset_ms = $Offset.text.to_float()
-	Store.encode(snapshot,level,patterns[level])
-	Store.encode_holds(snapshot,level,endings[level])
-	Store.encode_shifts(snapshot,level,shifts[level])
-	if not Store.valid_shifts(snapshot,level,patterns[level],_length()):
+	Store.encode(snapshot,level,notes,tails,timing)
+	if not Store.valid_shifts(snapshot,level,notes,_length()):
 		return fail("Check note timing after the tempo or offset change.")
 	playtest.emit(snapshot,level,first,last)
 
 func resume_editing():
+	if $AutoChart.visible: return
 	if dirty: $Autosave.start()
 	timeline.display(_cursor())
 
 func request_quit():
+	if $AutoChart.visible: $AutoChart.dismiss()
 	if $StudioPanel.visible and not _apply_studio(): return
 	if picking != Pick.NONE or $Discard.visible or $Recover.visible or $Error.visible: return
 	_guard(get_tree().quit)
@@ -335,6 +381,7 @@ func request_close():
 	_guard(_close)
 
 func _close():
+	$AutoChart.reset()
 	get_tree().auto_accept_quit = auto_quit
 	$DraftTimer.stop()
 	$Help.button_pressed = false
@@ -352,7 +399,7 @@ func _close():
 func _new_song():
 	selected = -1
 	entry = {"audio":"", "cover":""}
-	chart = {"title":"", "genre":"CUSTOM", "bpm":120, "offset_ms":0, "charts":["","","",""]}
+	chart = {"title":"", "genre":"CUSTOM", "bpm":120, "offset_ms":0, "chart_version":Store.CHART_VERSION, "charts":[[],[],[],[]]}
 	player.stream = null
 	$Artwork.texture = Store.DEFAULT_COVER
 	_setup()
@@ -451,10 +498,7 @@ func _write_draft():
 	if not dirty or not player.stream: return
 	var file := ConfigFile.new()
 	var snapshot := chart.duplicate(true)
-	for i in 4:
-		Store.encode(snapshot,i,patterns[i])
-		Store.encode_holds(snapshot,i,endings[i])
-		Store.encode_shifts(snapshot,i,shifts[i])
+	Store.encode_all(snapshot,patterns,endings,shifts,grids)
 	_put_metadata(snapshot)
 	file.set_value("edit","chart",snapshot)
 	file.set_value("edit","ratings",ratings)
@@ -527,6 +571,8 @@ func _cover_controls():
 	$Cover.text = "Cover" if selected < 0 else "Change cover"
 
 func _sync_audio(auto_align := false):
+	$AutoChart.reset()
+	$Generate.disabled = not player.stream
 	audition.stream = player.stream
 	_clear_loop()
 	$Filename.text = entry.audio.get_file() if player.stream else "OGG  /  MP3  /  WAV"
@@ -588,6 +634,7 @@ func _finish_analysis():
 		$AutoOffset.tooltip_text = "First sound: %.3f ms" % detected_ms
 		if align_import: _apply_onset()
 	align_import = false
+	if $AutoChart.visible: $AutoChart.update_tempo(tempo)
 	timeline.display(_cursor())
 
 func _apply_onset():
@@ -758,39 +805,48 @@ func _paste():
 		if clipboard_shifts.has(key): moved[target] = clipboard_shifts[key]
 	_batch({},added,moved)
 
-func _move_selection(ticks: int, columns: int, mirror := false):
+func _move_selection(ticks: int, columns: int, mirror := false, preview := false):
 	if timeline.selection.is_empty(): return _notice("Select notes first")
 	var added := {}
 	var moved := {}
 	for key in timeline.selection:
 		var col: int = timeline.ORDER.find(key.y)
 		col = 5-col if mirror else col+columns
-		if col < 0 or col >= 6: return _notice("Outside lanes")
+		if col < 0 or col >= 6:
+			if not preview: return _notice("Outside lanes")
+			continue
 		var target := Vector2i(key.x+ticks,timeline.ORDER[col])
 		added[target] = timeline.selection[key]+ticks
 		if shifts[level].has(key): moved[target] = shifts[level][key]
-	_batch(timeline.selection,added,moved)
+	if preview:
+		var valid: bool = added.size() == timeline.selection.size() and _batch_error(timeline.selection,added,moved).is_empty()
+		timeline.show_move_preview(added,moved,valid)
+	else:
+		_batch(timeline.selection,added,moved)
 
 # Validate the entire operation before touching any notes, including hold bodies.
-func _batch(removed: Dictionary, added: Dictionary, moved := {}):
-	var prior := _selection_shifts(removed)
-	if removed == added and prior == moved: return
+func _batch_error(removed: Dictionary, added: Dictionary, moved: Dictionary) -> String:
 	for key in moved:
 		if not Store.shift_ok(tempo,key.x,added[key],moved[key],_length()):
-			return _notice("Reset fine timing before moving this note")
+			return "Reset fine timing before moving this note"
+	# Only inspect the destination ranges while dragging, even for long charts.
 	var intervals := [[],[],[],[],[],[]]
-	for tick in patterns[level]:
-		for lane in patterns[level][tick]:
-			if not removed.has(Vector2i(tick,lane)):
-				intervals[lane].append(Vector2i(tick,timeline.tail_at(tick,lane)))
 	for key in added:
-		if key.y >= 4 and level != 3: return _notice("FX requires SC")
-		if key.x < 0 or added[key] >= timeline.limit: return _notice("Outside audio")
+		if key.y >= 4 and level != 3: return "FX requires SC"
+		if key.x < 0 or added[key] >= timeline.limit: return "Outside audio"
+		if timeline.overlaps(key.x,key.y,added[key],removed): return "Notes overlap"
 		intervals[key.y].append(Vector2i(key.x,added[key]))
 	for group in intervals:
 		group.sort()
 		for i in range(1,group.size()):
-			if group[i-1].y >= group[i].x: return _notice("Notes overlap")
+			if group[i-1].y >= group[i].x: return "Notes overlap"
+	return ""
+
+func _batch(removed: Dictionary, added: Dictionary, moved := {}):
+	var prior := _selection_shifts(removed)
+	if removed == added and prior == moved: return
+	var error := _batch_error(removed,added,moved)
+	if not error.is_empty(): return _notice(error)
 	var op := {"batch":true,"before":removed.duplicate(),"after":added.duplicate(),
 			"prior":prior,"moved":moved,
 			"level":level,"time":play_time,"division":division}
@@ -1128,6 +1184,7 @@ func save(automatic := false):
 	_put_metadata(output)
 	var save_tempo := Tempo.new(output.bpm,_offset(),output.get("bpm_changes",[]))
 	var limit := ceili(save_tempo.tick_at(_length()) - 0.000001)
+	Store.encode_all(output,patterns,endings,shifts,grids)
 	for i in 4:
 		for tick in patterns[i]:
 			var last: int = tick
@@ -1140,11 +1197,6 @@ func save(automatic := false):
 					play_time = save_tempo.seconds(tick)
 					set_level(i)
 				return _save_error("Some notes fall beyond the audio. Adjust BPM or offset, or remove red notes.", automatic)
-		if patterns[i] != Store.decode(chart, i):
-			Store.encode(output, i, patterns[i])
-		if endings[i] != Store.holds(chart, i):
-			Store.encode_holds(output, i, endings[i])
-		Store.encode_shifts(output,i,shifts[i])
 		if not Store.valid_shifts(output,i,patterns[i],_length()):
 			return _save_error("Check note timing after the tempo or offset change.",automatic)
 	var result := Store.save(entry,output,pending_cover)
@@ -1180,8 +1232,25 @@ func save(automatic := false):
 
 func _input(event):
 	if not visible: return
+	if $AutoChart.visible:
+		if event is InputEventKey:
+			if event.pressed and event.keycode in [KEY_LEFT,KEY_RIGHT]:
+				var direction := 1 if event.keycode == KEY_RIGHT else -1
+				$AutoChart.adjust_percent(direction * (5 if event.shift_pressed else 1))
+			elif event.pressed and not event.echo:
+				match event.keycode:
+					KEY_ESCAPE: $AutoChart.dismiss()
+					KEY_F5: $AutoChart.test()
+					KEY_UP: $AutoChart.step(1)
+					KEY_DOWN: $AutoChart.step(-1)
+					KEY_HOME: $AutoChart._seek(0)
+			get_viewport().set_input_as_handled()
+		return
 	var received_us := Time.get_ticks_usec()
-	if event is InputEventMouseButton and event.pressed: pending_alt=false
+	if event is InputEventMouseButton and event.pressed:
+		pending_alt=false
+		select_all_time = -10000
+		prior_selection = {}
 	if event is InputEventKey and event.pressed and event.keycode!=KEY_ALT: pending_alt=false
 	if recording and event is InputEventMouseButton and event.pressed and not $Record.get_global_rect().has_point(event.position):
 		_record(false)
@@ -1225,11 +1294,27 @@ func _input(event):
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and (timeline.get_global_rect().has_point(event.position) or $Density.get_global_rect().has_point(event.position)):
 			var amount: float = event.factor if event.factor > 0 else 1.0
 			var direction := 1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
-			if event.ctrl_pressed:
+			if event.ctrl_pressed and timeline.drag_lane < 0:
 				_zoom(0.25*direction)
 			else: _scroll(amount * direction)
 			get_viewport().set_input_as_handled()
 	if not event is InputEventKey or not event.pressed or event.echo: return
+	# Accept both a simultaneous chord and a quick Ctrl+A followed by I.
+	var chord: bool = event.keycode == KEY_I and Time.get_ticks_msec()-select_all_time < 1000
+	if event.ctrl_pressed:
+		chord = chord or (event.keycode == KEY_I and Input.is_key_pressed(KEY_A))
+		chord = chord or (event.keycode == KEY_A and Input.is_key_pressed(KEY_I))
+	if chord and not focus is LineEdit:
+		if select_all_time >= 0:
+			timeline.selection = prior_selection
+			timeline.display(_cursor())
+		select_all_time = -10000
+		prior_selection = {}
+		_open_generator()
+		get_viewport().set_input_as_handled()
+		return
+	select_all_time = -10000
+	prior_selection = {}
 	if event.ctrl_pressed and event.keycode == KEY_S: save()
 	elif recording and event.keycode==KEY_F8: _record(false)
 	elif lane>=0 and not focus is LineEdit and not event.ctrl_pressed and not (event.alt_pressed and event.keycode in [KEY_LEFT,KEY_RIGHT]):
@@ -1255,7 +1340,10 @@ func _input(event):
 	elif event.ctrl_pressed and event.keycode == KEY_Y: redo()
 	elif event.ctrl_pressed and event.keycode in [KEY_LEFT,KEY_RIGHT,KEY_0]:
 		_nudge(0 if event.keycode == KEY_0 else 100 if event.keycode == KEY_RIGHT else -100)
-	elif event.ctrl_pressed and event.keycode == KEY_A: timeline.select_region(0,timeline.last_tick,0,5)
+	elif event.ctrl_pressed and event.keycode == KEY_A:
+		select_all_time = Time.get_ticks_msec()
+		prior_selection = timeline.selection.duplicate()
+		timeline.select_region(0,timeline.last_tick,0,5)
 	elif event.ctrl_pressed and event.keycode == KEY_C: _copy()
 	elif event.ctrl_pressed and event.keycode == KEY_X:
 		_copy()

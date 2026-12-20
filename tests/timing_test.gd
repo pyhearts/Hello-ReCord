@@ -31,13 +31,23 @@ func _run():
 	var chart := {"title":"Timing","bpm":120.0,"offset_ms":1000.2,"charts":["","","","[0A]--1"],"holds":[[],[],[],[[0,4,48]]]}
 	var old := Store.revision(chart,3)
 	var offsets := {Vector2i(0,4):-300,Vector2i(0,0):100}
-	Store.encode_shifts(chart,3,offsets)
+	var legacy: Dictionary = chart.duplicate(true)
+	legacy.timing_us = [[],[],[],[[0,0,100],[0,4,-300]]]
+	legacy = JSON.parse_string(JSON.stringify(legacy))
+	var key := Store.revision(legacy,3)
+	Store.upgrade(legacy)
+	var migrated: Dictionary = JSON.parse_string(Store._serialize(legacy))
+	check(Store.valid(migrated) and Store.revision(migrated,3)==key,"Preserve legacy record key with fine shifts")
+	check(Store.shifts(migrated,3)==offsets and Store.holds(migrated,3)=={Vector2i(0,4):48},"Migrate shifts and FX holds")
+	migrated.editor_snap[3] = 64
+	check(Store.revision(migrated,3)==key,"Manual SNAP does not change score key")
+	Store.encode(chart,3,Store.decode(chart,3),Store.holds(chart,3),offsets)
 	check(Store.valid(chart) and Store.revision(chart,3)!=old,"Chart revision includes fine timing")
 	var parsed: Dictionary = JSON.parse_string(JSON.stringify(chart))
 	check(Store.valid(parsed) and Store.shifts(parsed,3)==offsets,"Timing JSON round trip")
-	Store.encode_shifts(chart,3,{Vector2i(0,0):6000})
+	Store.encode(chart,3,Store.decode(chart,3),Store.holds(chart,3),{Vector2i(0,0):6000})
 	check(not Store.valid(chart),"Reject excessive shift")
-	Store.encode_shifts(chart,3,{})
+	Store.encode(chart,3,Store.decode(chart,3),Store.holds(chart,3),{})
 	check(Store.revision(chart,3)==old,"Unchanged legacy revision")
 	var game = preload("res://main.tscn").instantiate()
 	root.add_child(game)

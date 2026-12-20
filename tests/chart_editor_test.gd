@@ -12,10 +12,11 @@ func check(ok: bool, message: String):
 		failures += 1
 		push_error(message)
 
-func key(editor, code: Key, down := true):
+func key(editor, code: Key, down := true, ctrl := false):
 	var event := InputEventKey.new()
 	event.keycode = code
 	event.pressed = down
+	event.ctrl_pressed = ctrl
 	editor._input(event)
 
 func mouse(timeline, tick: int, lane: int, down: bool, button := MOUSE_BUTTON_LEFT):
@@ -25,11 +26,12 @@ func mouse(timeline, tick: int, lane: int, down: bool, button := MOUSE_BUTTON_LE
 	event.button_index = button
 	timeline._gui_input(event)
 
-func pointer(pos: Vector2, down: bool, button := MOUSE_BUTTON_LEFT):
+func pointer(pos: Vector2, down: bool, button := MOUSE_BUTTON_LEFT, ctrl := false):
 	var event := InputEventMouseButton.new()
 	event.position = pos
 	event.global_position = pos
 	event.button_index = button
+	event.ctrl_pressed = ctrl
 	event.pressed = down
 	if down: event.button_mask = 1 << (button - 1)
 	root.push_input(event, true)
@@ -44,6 +46,93 @@ func motion(pos: Vector2):
 func click(pos: Vector2, button := MOUSE_BUTTON_LEFT):
 	pointer(pos, true, button)
 	pointer(pos, false, button)
+
+func point(tl, tick: int, lane: int) -> Vector2:
+	return tl.get_global_transform() * Vector2(tl.lanes[lane].get_rect().get_center().x, tl._y(tick))
+
+func test_selection(editor):
+	var tl = editor.timeline
+	var history: int = editor.undo_stack.size()
+	editor.set_grid(8)
+	editor.seek(1.25)
+	editor.edit_cell(96,0,96)
+	editor.edit_cell(96,1,144)
+	editor.edit_cell(120,0,120)
+	editor.edit_cell(144,2,144)
+	editor.edit_cell(99,4,99)
+	var before: int = editor.undo_stack.size()
+	var group := {Vector2i(96,0):96, Vector2i(96,1):144, Vector2i(120,0):120}
+	var head := point(tl,96,0)
+	pointer(head,true,MOUSE_BUTTON_LEFT,true)
+	pointer(head,true,MOUSE_BUTTON_WHEEL_UP,true)
+	pointer(head,false)
+	check(tl.zoom == 1.0 and tl.selection == {Vector2i(96,0):96,Vector2i(120,0):120}, "Ctrl wheel scrolls a box across rows")
+	editor.seek(1.25)
+	var start := point(tl,84,0)
+	var finish := point(tl,132,1)
+	pointer(start,true,MOUSE_BUTTON_LEFT,true)
+	motion(finish)
+	check(tl.selecting and tl.get_node("Window/Region").visible, "Ctrl drag from blank shows box")
+	pointer(finish,false)
+	check(tl.selection == group and editor.undo_stack.size() == before, "Ctrl drag selects chord and hold without editing")
+	click(head)
+	check(tl.selection == group and tl._has_note(96,0) and editor.undo_stack.size() == before, "Click on selection cannot erase or move notes")
+	for count in [4,3]:
+		var fx := point(tl,99,4)
+		pointer(fx,true,MOUSE_BUTTON_LEFT,true)
+		pointer(fx,false)
+		check(tl.selection.size() == count and tl._has_note(99,4), "Ctrl click toggles off-grid FX")
+	var body := point(tl,120,1)
+	pointer(body,true)
+	pointer(point(tl,120,4),false)
+	check(editor.notice == "Outside lanes" and tl.selection == group and editor.undo_stack.size() == before, "Moving beyond FX edge is atomic")
+	pointer(body,true)
+	pointer(point(tl,24,1),false)
+	check(tl.selection == group, "Out-of-view release cancels move")
+	editor.seek(0.25)
+	pointer(point(tl,120,1),true)
+	pointer(point(tl,0,1),false)
+	check(editor.notice == "Outside audio" and tl.selection == group and editor.undo_stack.size() == before, "Reject a move before tick zero")
+	editor.seek(1.25)
+	var blocked := point(tl,144,2)
+	var target := point(tl,192,2)
+	var preview = tl.get_node("Window/MovePreview")
+	pointer(body,true)
+	motion(blocked)
+	check(preview.visible and preview.get_node("Bars").get_child(0).color == Color("ff615b"), "Preview flags collision")
+	pointer(blocked,false)
+	check(tl.selection == group and editor.undo_stack.size() == before and editor.notice == "Notes overlap", "Reject whole move")
+	pointer(body,true)
+	motion(target)
+	check(preview.visible and preview.get_node("Bars").get_child_count() == 3 and preview.get_node("Holds").get_child_count() == 1, "Preview whole pattern")
+	key(editor,KEY_ESCAPE)
+	pointer(target,false)
+	check(not preview.visible and tl.selection == group and editor.undo_stack.size() == before, "Escape cancels drag")
+	pointer(body,true)
+	pointer(target,false)
+	var moved := {Vector2i(168,1):168, Vector2i(168,2):216, Vector2i(192,1):192}
+	check(tl.selection == moved and not tl.notes.has(96) and tl.tail_at(168,2) == 216, "Drag by hold body moves pattern")
+	key(editor,KEY_C,true,true)
+	key(editor,KEY_RIGHT)
+	key(editor,KEY_V,true,true)
+	var pasted := {Vector2i(288,1):288, Vector2i(288,2):336, Vector2i(312,1):312}
+	check(tl.selection == pasted and tl.tail_at(288,2) == 336 and tl._has_note(168,1), "Paste at settled playhead")
+	key(editor,KEY_V,true,true)
+	check(editor.undo_stack.size() == before + 2 and tl.selection == pasted, "Reject duplicate paste")
+	key(editor,KEY_DELETE)
+	check(not tl.notes.has(288) and not tl.notes.has(312) and tl._has_note(168,1), "Delete pasted group only")
+	key(editor,KEY_Z,true,true)
+	check(tl.selection == pasted and tl.tail_at(288,2) == 336, "Undo grouped delete")
+	key(editor,KEY_Y,true,true)
+	check(not tl.notes.has(288), "Redo grouped delete")
+	while editor.undo_stack.size() > before: editor.undo()
+	check(tl.selection == group and tl.tail_at(96,1) == 144, "Undo move restores selection")
+	pointer(point(tl,120,0),true,MOUSE_BUTTON_LEFT,true)
+	pointer(point(tl,108,1),false)
+	check(tl.selection == {Vector2i(120,0):120,Vector2i(96,1):144}, "Reverse box from selected note intersects hold")
+	key(editor,KEY_ESCAPE)
+	check(tl.selection.is_empty() and editor.visible, "Escape clears selection")
+	while editor.undo_stack.size() > history: editor.undo()
 
 func test_pointer(editor):
 	var tl = editor.timeline
@@ -142,8 +231,10 @@ func _run():
 		check(Store.valid(old), "Existing chart " + dir)
 		for i in 4:
 			var copy: Dictionary = old.duplicate(true)
-			Store.encode(copy, i, Store.decode(old, i))
-			check(Store.decode(old, i) == Store.decode(copy, i), "Grid round trip " + dir)
+			Store.upgrade(copy)
+			copy = JSON.parse_string(Store._serialize(copy))
+			check(Store.valid(copy) and Store.decode(old,i) == Store.decode(copy,i), "Event round trip " + dir)
+			check(Store.revision(old,i)==Store.revision(copy,i),"Existing score key " + dir)
 	var chart := {"title":"Test", "bpm":120, "offset_ms":250, "charts":["","","",""]}
 	var dir := "user://editor_test_" + str(Time.get_ticks_usec())
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -215,6 +306,7 @@ func _run():
 	key(editor, KEY_UP, false)
 	check(editor.destination >= 48 and not editor.audition.playing, "Held arrow and scrub mute")
 	test_pointer(editor)
+	test_selection(editor)
 	editor.seek(0.25)
 	mouse(timeline, 0, 0, true)
 	mouse(timeline, 96, 0, false)
@@ -289,14 +381,19 @@ func _run():
 	var saved = JSON.parse_string(FileAccess.get_file_as_string(dir + "/chart.json"))
 	check(Store.valid(saved) and Store.count(saved, 3) == 4, "Saved chart counts")
 	check(Store.holds(saved, 0) == {Vector2i(8,1):11}, "Mixed grid precision")
+	check(saved.chart_version==2 and not saved.has("divisions") and saved.charts[0]==[[8.0,1.0,11.0,0.0]], "Sparse event format")
+	var legacy := {"title":"Old","bpm":120,"charts":["","","","0-0"],"holds":[[],[],[],[]]}
 	for invalid in [[[0,0,0]], [[12,1,36]], [[0,0,12],[0,0,24]], [[0,0,1.5]]]:
-		var broken: Dictionary = saved.duplicate(true)
+		var broken: Dictionary = legacy.duplicate(true)
 		broken.holds[3] = invalid
 		check(not Store.valid(broken), "Reject malformed tails")
-	var overlap: Dictionary = saved.duplicate(true)
-	overlap.charts[3] = "0-0"
+	var overlap: Dictionary = legacy.duplicate(true)
 	overlap.holds[3] = [[0,0,48]]
 	check(not Store.valid(overlap), "Reject occupied endpoints")
+	for invalid in [[[0,0,48,0],[48,0,48,0]],[[12,0,0,0]],[[1,1,1,0],[0,0,0,0]],[[1,0,1,0],[1,0,1,0]],[[1,4,1,0]],[[0,0,1.5,0]],[[0,1,1]],[[0,1,1,99999]]]:
+		var broken: Dictionary = saved.duplicate(true)
+		broken.charts[0] = invalid
+		check(not Store.valid(broken),"Reject invalid event list")
 	var old_revision := Store.revision(saved,3)
 	saved.title = "New cover and title"
 	check(Store.revision(saved,3) == old_revision,"Metadata independent record")

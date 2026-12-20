@@ -2,7 +2,7 @@
   "title": "DIE IN",
   "genre": "CUSTOM",
   "bpm": 222.0,
-  "offset_ms": 1628,
+  "offset_ms": 1628.0,
   "charts": [
     "",
     "",
@@ -19,6 +19,9 @@
     8.0,
     8.0,
     8.0,
-    24
-  ]
+    24.0
+  ],
+  "cover_file": "cover_a7b9d7594ffcc41d.png",
+  "tint": "cc0101",
+  "auto_tint": "cc0101"
 }

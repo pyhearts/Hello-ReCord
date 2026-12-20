@@ -5,7 +5,8 @@ const AUDIO = ["ogg", "mp3", "wav"]
 const COVERS = ["png", "jpg", "jpeg", "webp", "svg"]
 const DEFAULT_COVER = preload("res://ui/record.svg")
 const DEFAULT_TINT = Color("618651")
-const SYMBOLS = "0123AB"
+const SYMBOLS = "0123AB" # Legacy grid reader only.
+const CHART_VERSION := 2
 const TICKS_PER_BAR = 192
 const DEFAULT_DIVISIONS = [8, 8, 8, 8]
 
@@ -102,11 +103,12 @@ static func cover_path(dir: String, id: String, chart: Dictionary) -> String:
 		if FileAccess.file_exists(path) or ResourceLoader.exists(path): return path
 	return asset(dir, "cover", COVERS)
 
-static func pattern(chart: Dictionary, level: int) -> String:
+static func _legacy_pattern(chart: Dictionary, level: int) -> String:
 	return chart.charts[level].replace(" ", "")
 
 static func count(chart: Dictionary, level: int) -> int:
-	return pattern(chart, level).replace("-", "").replace("[", "").replace("]", "").length()
+	if chart.get("chart_version",1) == CHART_VERSION: return chart.charts[level].size()
+	return _legacy_pattern(chart, level).replace("-", "").replace("[", "").replace("]", "").length()
 
 # Only playable timing and lanes determine the revision. Formatting, artwork,
 # empty trailing bars and the choice of storage grid do not change a score.
@@ -118,14 +120,25 @@ static func revision(chart: Dictionary, level: int) -> String:
 		for lane in notes[tick]:
 			events.append([tick, lane, tails.get(Vector2i(tick,lane), tick)])
 	var basis := [float(chart.bpm), float(chart.get("offset_ms",0)), events]
-	if chart.has("timing_us") and not chart.timing_us[level].is_empty():
-		basis.append(chart.timing_us[level])
+	# JSON numbers in legacy timing_us were parsed as floats. Reproduce the
+	# same input for score and replay keys both before and after a reload.
+	var timing := shifts(chart,level)
+	if not timing.is_empty():
+		var offsets := []
+		for k in timing:
+			offsets.append([float(k.x),float(k.y),float(timing[k])])
+		basis.append(offsets)
 	if not chart.get("bpm_changes",[]).is_empty():
 		for change in chart.bpm_changes: basis.append([int(change.tick),float(change.bpm)])
 	return JSON.stringify(basis).sha256_text()
 
 static func has_fx(chart: Dictionary, index: int) -> bool:
-	return index == 3 and ("A" in chart.charts[index] or "B" in chart.charts[index])
+	if index != 3: return false
+	if chart.get("chart_version",1) == CHART_VERSION:
+		for row in chart.charts[index]:
+			if row[1] >= 4: return true
+		return false
+	return "A" in chart.charts[index] or "B" in chart.charts[index]
 
 static func rating(chart: Dictionary,level: int) -> int:
 	var levels = chart.get("chart_levels",[])
@@ -133,43 +146,76 @@ static func rating(chart: Dictionary,level: int) -> int:
 	return clampi(int(levels[level]),0,99)
 
 static func divisions(chart: Dictionary, level: int) -> int:
+	if chart.get("chart_version",1) == CHART_VERSION:
+		return int(chart.get("editor_snap", DEFAULT_DIVISIONS)[level])
 	return int(chart.get("divisions", DEFAULT_DIVISIONS)[level])
 
 static func decode(chart: Dictionary, level: int) -> Dictionary:
 	var notes := {}
-	if not _read_pattern(chart, level, notes):
+	if chart.get("chart_version",1) == CHART_VERSION:
+		for row in chart.charts[level]:
+			var tick := int(row[0])
+			if not notes.has(tick): notes[tick] = []
+			notes[tick].append(int(row[1]))
+	elif not _read_pattern(chart, level, notes):
 		return {}
 	return notes
 
-# Long notes keep a normal head in charts. Tails use absolute ticks so changing
-# the storage grid or mixing triplets and straight notes never rounds them.
 static func holds(chart: Dictionary, level: int) -> Dictionary:
 	var result := {}
-	if chart.has("holds"):
+	if chart.get("chart_version",1) == CHART_VERSION:
+		for row in chart.charts[level]:
+			if row[2] > row[0]: result[Vector2i(row[0],row[1])] = int(row[2])
+	elif chart.has("holds"):
 		for item in chart.holds[level]:
 			result[Vector2i(item[0], item[1])] = int(item[2])
 	return result
 
-# Optional [tick, lane, signed microseconds] rows. The same shift applies
-# to both edges of a hold. Old charts retain their original revision keys.
+# The same shift applies to both edges of a hold.
 static func shifts(chart: Dictionary, level: int) -> Dictionary:
 	var out := {}
-	if chart.has("timing_us"):
+	if chart.get("chart_version",1) == CHART_VERSION:
+		for row in chart.charts[level]:
+			if row[3] != 0: out[Vector2i(row[0],row[1])] = int(row[3])
+	elif chart.has("timing_us"):
 		for row in chart.timing_us[level]:
 			out[Vector2i(row[0],row[1])] = int(row[2])
 	return out
 
-static func encode_shifts(chart: Dictionary, level: int, values: Dictionary):
-	if not chart.has("timing_us"):
-		if values.is_empty(): return
-		chart.timing_us = [[],[],[],[]]
-	var keys := values.keys()
-	keys.sort()
+# One event per note. Absolute tick positions do not depend on the editing grid.
+static func _rows(notes: Dictionary, tails: Dictionary, timing: Dictionary) -> Array:
 	var rows := []
-	for key in keys:
-		if values[key] != 0: rows.append([key.x,key.y,values[key]])
-	chart.timing_us[level] = rows
-	if chart.timing_us.all(func(group): return group.is_empty()): chart.erase("timing_us")
+	var ticks := notes.keys()
+	ticks.sort()
+	for tick in ticks:
+		var lanes: Array = notes[tick].duplicate()
+		lanes.sort()
+		for lane in lanes:
+			var key := Vector2i(tick,lane)
+			rows.append([tick,lane,tails.get(key,tick),timing.get(key,0)])
+	return rows
+
+static func _set_events(chart: Dictionary, levels: Array, grids: Array):
+	chart.chart_version = CHART_VERSION
+	chart.charts = levels
+	chart.editor_snap = grids.duplicate()
+	for field in ["divisions","holds","timing_us"]: chart.erase(field)
+
+static func encode_all(chart: Dictionary, patterns: Array, endings: Array, timing: Array, grids: Array):
+	var levels := []
+	for i in 4: levels.append(_rows(patterns[i],endings[i],timing[i]))
+	_set_events(chart,levels,grids)
+
+static func upgrade(chart: Dictionary):
+	if chart.get("chart_version",1) == CHART_VERSION: return
+	var levels := []
+	for i in 4:
+		levels.append(_rows(decode(chart,i),holds(chart,i),shifts(chart,i)))
+	_set_events(chart,levels,chart.get("divisions",DEFAULT_DIVISIONS))
+
+static func encode(chart: Dictionary, level: int, notes: Dictionary, tails: Dictionary, timing: Dictionary):
+	upgrade(chart)
+	chart.charts[level] = _rows(notes,tails,timing)
 
 static func shift_ok(tempo: Tempo, head: int, tail: int, us: int, length := INF) -> bool:
 	# Keep adjacent grid cells ordered, including across a tempo change.
@@ -181,6 +227,11 @@ static func shift_ok(tempo: Tempo, head: int, tail: int, us: int, length := INF)
 	return true
 
 static func valid_shifts(chart: Dictionary, level: int, notes: Dictionary, length := INF) -> bool:
+	if chart.get("chart_version",1) == CHART_VERSION:
+		var map := Tempo.new(chart.bpm,chart.get("offset_ms",0)/1000.0,chart.get("bpm_changes",[]))
+		for event in chart.charts[level]:
+			if event[3] != 0 and not shift_ok(map,event[0],event[2],event[3],length): return false
+		return true
 	if not chart.has("timing_us"): return true
 	if not chart.timing_us is Array or chart.timing_us.size()!=4 or not chart.timing_us[level] is Array: return false
 	var tempo := Tempo.new(chart.bpm,chart.get("offset_ms",0)/1000.0,chart.get("bpm_changes",[]))
@@ -196,17 +247,20 @@ static func valid_shifts(chart: Dictionary, level: int, notes: Dictionary, lengt
 		seen[key] = true
 	return true
 
-static func encode_holds(chart: Dictionary, level: int, tails: Dictionary):
-	if not chart.has("holds"):
-		if tails.is_empty(): return
-		chart.holds = [[], [], [], []]
-	var items := []
-	for key in tails:
-		items.append([key.x, key.y, tails[key]])
-	items.sort_custom(func(a,b): return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
-	chart.holds[level] = items
-	if chart.holds.all(func(group): return group.is_empty()):
-		chart.erase("holds")
+static func _valid_events(rows, level: int) -> bool:
+	if not rows is Array: return false
+	var occupied := [-1,-1,-1,-1,-1,-1]
+	var previous := Vector2i(-1,-1)
+	for row in rows:
+		if not row is Array or row.size() != 4: return false
+		for value in row:
+			if typeof(value) not in [TYPE_INT,TYPE_FLOAT] or absf(value)>2147483647 or int(value)!=value: return false
+		var key := Vector2i(row[0],row[1])
+		if key.x < 0 or key.y < 0 or key.y >= (6 if level == 3 else 4): return false
+		if key <= previous or row[2] < key.x or key.x <= occupied[key.y]: return false
+		occupied[key.y] = int(row[2])
+		previous = key
+	return true
 
 static func _valid_holds(items, notes: Dictionary) -> bool:
 	if not items is Array: return false
@@ -230,7 +284,7 @@ static func _valid_holds(items, notes: Dictionary) -> bool:
 
 # A single symbol or a bracketed chord consumes one step. Each tick owns its lanes.
 static func _read_pattern(chart: Dictionary, level: int, notes: Dictionary) -> bool:
-	var line := pattern(chart, level)
+	var line := _legacy_pattern(chart, level)
 	var stride := TICKS_PER_BAR / divisions(chart, level)
 	var tick := 0
 	var in_chord := false
@@ -260,35 +314,19 @@ static func _read_pattern(chart: Dictionary, level: int, notes: Dictionary) -> b
 		tick += stride
 	return not in_chord
 
-# Choose the coarsest lossless grid that still includes the original eighths.
-static func encode(chart: Dictionary, level: int, notes: Dictionary):
-	var stride := TICKS_PER_BAR / 8
-	var last := -1
-	for tick in notes:
-		last = maxi(last, tick)
-		var remainder: int = tick
-		while remainder:
-			var next := stride % remainder
-			stride = remainder
-			remainder = next
-	var resolution := TICKS_PER_BAR / stride
-	var bars := PackedStringArray()
-	for start in range(0, last + 1, TICKS_PER_BAR):
-		var bar := ""
-		for tick in range(start, start + TICKS_PER_BAR, stride):
-			if not notes.has(tick):
-				bar += "-"
-				continue
-			var group := ""
-			for lane in notes[tick]:
-				group += SYMBOLS[lane]
-			bar += "[" + group + "]" if group.length() > 1 else group
-		bars.append(bar)
-	chart.charts[level] = " ".join(bars)
-	if resolution != 8 or chart.has("divisions"):
-		if not chart.has("divisions"):
-			chart.divisions = DEFAULT_DIVISIONS.duplicate()
-		chart.divisions[level] = resolution
+# Keep one event per line so a note edit produces a small, readable diff.
+static func _serialize(chart: Dictionary) -> String:
+	var fields := PackedStringArray()
+	for field in chart:
+		if field == "charts": continue
+		fields.append("  %s: %s" % [JSON.stringify(field),JSON.stringify(chart[field],"",false)])
+	var levels := PackedStringArray()
+	for rows in chart.charts:
+		var lines := PackedStringArray()
+		for row in rows: lines.append("[%d,%d,%d,%d]" % row)
+		levels.append("[]" if lines.is_empty() else "[\n      " + ",\n      ".join(lines) + "\n    ]")
+	fields.append("  \"charts\": [\n    " + ",\n    ".join(levels) + "\n  ]")
+	return "{\n" + ",\n".join(fields) + "\n}\n"
 
 static func valid(chart) -> bool:
 	if not chart is Dictionary or not chart.get("title") is String or chart.title.strip_edges().is_empty(): return false
@@ -302,12 +340,18 @@ static func valid(chart) -> bool:
 	if chart.get("tint") != null and not chart.tint is String: return false
 	if not chart.get("genre","") is String: return false
 	if typeof(chart.get("order",0)) not in [TYPE_INT,TYPE_FLOAT]: return false
-	var grids = chart.get("divisions", DEFAULT_DIVISIONS)
+	var version = chart.get("chart_version",1)
+	if version != 1 and version != CHART_VERSION: return false
+	if version == CHART_VERSION and (chart.has("holds") or chart.has("divisions") or chart.has("timing_us")): return false
+	var grids = chart.get("editor_snap" if version == CHART_VERSION else "divisions", DEFAULT_DIVISIONS)
 	if not grids is Array or grids.size() != 4: return false
 	if chart.has("holds") and (not chart.holds is Array or chart.holds.size() != 4): return false
 	for i in 4:
 		var d = grids[i]
 		if typeof(d) not in [TYPE_INT, TYPE_FLOAT] or d < 1 or d > TICKS_PER_BAR or int(d) != d or TICKS_PER_BAR % int(d) != 0: return false
+		if version == CHART_VERSION:
+			if not _valid_events(chart.charts[i],i) or not valid_shifts(chart,i,{}): return false
+			continue
 		if not chart.charts[i] is String: return false
 		var notes := {}
 		if not _read_pattern(chart, i, notes): return false
@@ -406,7 +450,8 @@ static func save(entry: Dictionary, chart: Dictionary, replacement: String = "")
 		_fill_tint({"cover":dest}, chart)
 	else:
 		_fill_tint(entry, chart)
-	var raw := JSON.stringify(chart, "  ", false) + "\n"
+	upgrade(chart)
+	var raw := _serialize(chart)
 	var digest := raw.sha256_text()
 	if not fresh and digest == entry.hash:
 		return {"id":id, "dir":dir, "hash":digest}
