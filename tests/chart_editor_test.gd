@@ -493,6 +493,28 @@ func test_play(chart: Dictionary):
 	game.position_note(game.notes[2])
 	var distance: float = game.travel_distance * game.run.speed * 0.12 / game.NOTE_TRAVEL_SECONDS
 	check(absf(game.notes[2].bar.position.y - at_line - distance)<0.01,"Constant speed after crossing at 5x")
+	# A pending tap should approach from above at the current speed without
+	# replaying the scored notes or advancing the judgement clock.
+	game.clock = game.notes[2].time - 0.04
+	game.position_note(game.notes[2])
+	var target_y: float = game.notes[2].bar.position.y
+	var frozen: float = game.clock
+	game.pause_game()
+	game.begin_resume()
+	check(game.notes[2].bar.get_rect().end.y <= 0,"Resume starts offscreen")
+	for frame in 168: game._process(1.0/60.0)
+	game._process(0.08)
+	check(game.board.get_node("Beam0").modulate.a<0.01,"Old input beam fades during count-in")
+	check(absf(game.notes[2].bar.position.y - target_y + distance)<0.01,"Count-in follows 5x travel speed")
+	check(game.clock==frozen and game.counts==[1,0,0,0,1] and game.active.size()==1,"No scoring or song progress during count-in")
+	game.pause_game()
+	game.begin_resume()
+	check(game.notes[2].bar.get_rect().end.y <= 0,"Re-pausing restarts the approach")
+	game._process(3.01)
+	check(game.state==game.PLAY and is_equal_approx(game.notes[2].bar.position.y,target_y),"Restore exact note position at resume")
+	game.clock = game.notes[2].time
+	game.set_lane(0,true)
+	check(game.counts==[2,0,0,0,1] and game.active.is_empty(),"Pending tap can be hit exactly once after resuming")
 	game.data = {"title":"Pause", "bpm":120,"charts":["","","","0"],"holds":[[],[],[],[[0,0,96]]]}
 	game.start()
 	game.lead_in = 1
@@ -501,11 +523,18 @@ func test_play(chart: Dictionary):
 	game.cursor = 1
 	game.set_lane(0,true)
 	game.clock = 0.84
+	game.position_note(game.notes[0])
+	var length_before: float = game.notes[0].body.size.y
 	game.pause_game()
 	game.begin_resume()
+	check(game.notes[0].bar.get_rect().end.y<=0,"Held note starts above the highway")
 	game._process(1.0)
 	check(game.state == game.COUNTDOWN and game.clock == 0.84,"Countdown freezes gameplay")
-	game._process(2.01)
+	game._process(1.88)
+	check(absf(game.notes[0].bar.get_rect().end.y-game.travel_distance+distance)<0.01,"Held note approaches the line")
+	check(is_equal_approx(game.notes[0].body.size.y,length_before),"Count-in preserves remaining hold length")
+	game._process(0.13)
+	check(is_equal_approx(game.notes[0].bar.get_rect().end.y,game.travel_distance),"Held note arrives at resume")
 	game.lead_in = 0
 	game.music.play()
 	game.clock = 1.01

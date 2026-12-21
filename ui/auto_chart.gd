@@ -63,7 +63,7 @@ func open(stream: AudioStream, map: Tempo, difficulty: int, title: String, count
 
 func _show_tempo():
 	$Sheet/Tempo.text = "%s BPM    /    %s ms    /    %d tempo changes" % [
-		String.num(1.25/tempo.steps[0],2),String.num(tempo.times[0]*1000,2),tempo.steps.size()-1]
+		String.num(tempo.bpms[0],2),String.num(tempo.times[0]*1000,2),tempo.changes_count]
 
 func update_tempo(map: Tempo):
 	tempo = map

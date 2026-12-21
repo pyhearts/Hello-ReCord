@@ -129,7 +129,13 @@ static func revision(chart: Dictionary, level: int) -> String:
 			offsets.append([float(k.x),float(k.y),float(timing[k])])
 		basis.append(offsets)
 	if not chart.get("bpm_changes",[]).is_empty():
-		for change in chart.bpm_changes: basis.append([int(change.tick),float(change.bpm)])
+		var offset := 0.0
+		for change in chart.bpm_changes:
+			var section := [int(change.tick),float(change.bpm)]
+			var next := float(change.get("offset_ms",offset))
+			if next != offset: section.append(next)
+			offset = next
+			basis.append(section)
 	return JSON.stringify(basis).sha256_text()
 
 static func has_fx(chart: Dictionary, index: int) -> bool:
@@ -331,7 +337,7 @@ static func _serialize(chart: Dictionary) -> String:
 static func valid(chart) -> bool:
 	if not chart is Dictionary or not chart.get("title") is String or chart.title.strip_edges().is_empty(): return false
 	if typeof(chart.get("bpm")) not in [TYPE_INT,TYPE_FLOAT] or chart.bpm < 1 or chart.bpm > 999: return false
-	if not Tempo.valid(chart.get("bpm_changes",[])): return false
+	if not Tempo.valid(chart.get("bpm_changes",[]),chart.bpm): return false
 	for key in ["artist","charter","tags","description","chart_status"]:
 		if not chart.get(key,"") is String: return false
 	if typeof(chart.get("preview_ms",0)) not in [TYPE_INT,TYPE_FLOAT] or chart.get("preview_ms",0)<0: return false

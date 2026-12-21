@@ -9,7 +9,7 @@ uniform int view = 0;
 uniform bool emphasis = true;
 uniform float threshold = 0.0;
 uniform int bin_count;
-uniform vec3 segments[64];
+uniform vec3 segments[128];
 uniform int segment_count;
 uniform float height_px;
 uniform vec4 outer : source_color = vec4(0.49, 0.79, 0.67, 0.28);

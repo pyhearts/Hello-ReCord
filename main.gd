@@ -47,6 +47,7 @@ const CENTER_ROW := 2
 const SCROLL_RATE := 26.0
 # Keep the original time on screen at 1x when repositioning the judgment line.
 const NOTE_TRAVEL_SECONDS := 590.0 / 408.0
+const RESUME_SECONDS := 3.0
 const PAPER = Color("f0ead2")
 const LIME = Color("d0fa72")
 const LIGHT = Color("dde5b6")
@@ -275,12 +276,14 @@ func open_editor():
 	$ChartEditor.onset_mode=clampi(config.get_value("editor","onsets",0),0,2)
 	$ChartEditor.wave_view=clampi(config.get_value("editor","wave_view",4),0,4)
 	$ChartEditor.open(all_songs,maxi(0,index),level)
+	$ChartEditor/Pitch.button_pressed = config.get_value("editor","pitch",false)
 
 func close_editor(id: String, difficulty_index: int):
 	config.set_value("editor","game_keys",$ChartEditor.use_game_keys)
 	config.set_value("editor","wave",$ChartEditor.wave_index)
 	config.set_value("editor","onsets",$ChartEditor.onset_mode)
 	config.set_value("editor","wave_view",$ChartEditor.wave_view)
+	config.set_value("editor","pitch",$ChartEditor/Pitch.button_pressed)
 	preferred_level = difficulty_index
 	level = difficulty_index
 	$Menu/Search.text = ""
@@ -605,7 +608,7 @@ func _test_chart(snapshot: Dictionary, difficulty_index: int, first: float, last
 	test_end = last
 	data = snapshot
 	level = difficulty_index
-	music.stream = $ChartEditor.player.stream
+	music.stream = $ChartEditor.original_audio()
 	music.volume_db = game_level + $ChartEditor.player.volume_db - $ChartEditor.editor_level
 	$ChartEditor.hide()
 	start()
@@ -786,9 +789,17 @@ func spawn(note):
 	if settings.skin.selected == 1: bar.color = Color("ffbb73") if fx else Color("ecf8ff")
 	elif settings.skin.selected == 2: bar.color = Color("ff81ce") if fx else Color("a5fcff")
 	var key_rect: Rect2 = key_nodes[lane].get_rect()
-	bar.size.x = key_rect.size.x - 2.0
-	bar.position.x = key_rect.position.x + 1.0 - note_area.position.x
-	if lane in [1,2]:
+	var head := key_rect.grow(-1.0)
+	if fx:
+		# Reach the highway edge and leave a 2 px seam between simultaneous FX.
+		var center: float = note_area.get_rect().get_center().x
+		head.position.x = note_area.position.x if lane == 4 else center + 1.0
+		head.size.x = note_area.size.x * 0.5 - 1.0
+	bar.size.x = head.size.x
+	bar.position.x = head.position.x - note_area.position.x
+	var inner_lane := lane == 1 or lane == 2
+	if not fx: bar.set_instance_shader_parameter(&"inner_lane", inner_lane)
+	if inner_lane:
 		bar.color = [Color("a3ccbc"),Color("91a7ff"),Color("bc9dff")][settings.skin.selected]
 	if note.end > note.time:
 		var body := bar.get_node_or_null("HoldBody") as ColorRect
@@ -798,13 +809,14 @@ func spawn(note):
 		body.show_behind_parent = true
 		body.modulate = bar.color
 		body.color.a = 0.15 if fx else 0.32
-		var inset := 4 if fx else 12
-		body.size.x = bar.size.x - inset*2
-		body.position.x = inset
+		# Keep the hold centered on its key even when its head protrudes.
+		var inset := 5 if fx else 13
+		body.size.x = key_rect.size.x - inset*2
+		body.position.x = key_rect.position.x + inset - head.position.x
 		body.get_node("Core").hide()
 		for edge in ["Left","Right"]: body.get_node(edge).color.a=0.75
 		note.body = body
-	# The taller FX bar stays visible above the regular notes in a chord.
+	# Draw FX behind regular notes, including when reusing pooled bars.
 	if fx: note_area.move_child(bar, 0)
 	note.bar = bar
 	active.append(note)
@@ -938,14 +950,16 @@ func release_hold(lane: int, now: float):
 		judge(note, note.grade if complete else 4, note.offset,now)
 		return
 
-func position_note(note):
+func position_note(note, approach_seconds := 0.0):
 	var visual_clock := clock + (run.offset-run.visual)/1000.0
 	var head: float = visual_clock if note.has("grade") else note.time
-	var remaining: float = (head - visual_clock) * run.speed / NOTE_TRAVEL_SECONDS
+	# During the count-in, move the whole note without lengthening an active hold.
+	var until_head: float = head - visual_clock + approach_seconds
+	var remaining: float = until_head * run.speed / NOTE_TRAVEL_SECONDS
 	note.bar.position.y = travel_distance * (1.0 - remaining) - note.bar.size.y
 	# Fade late notes without changing their scroll speed.
-	if remaining < 0 and not note.has("grade") and not note.has("missed"):
-		var late := clampf((visual_clock - head) / HIT_WINDOW,0,1)
+	if not note.has("grade") and not note.has("missed"):
+		var late := clampf(-until_head / HIT_WINDOW,0,1)
 		note.bar.modulate.a = 1.0 - 0.65 * late
 	if note.has("body"):
 		if note.has("grade"): note.bar.modulate.a = 1.0
@@ -962,9 +976,12 @@ func _process(delta):
 		menu_frame(delta)
 		return
 	if state == COUNTDOWN:
-		resume_seconds -= delta
-		$Game/Countdown.text = str(maxi(1,ceili(resume_seconds)))
-		if resume_seconds <= 0: resume_game()
+		resume_seconds = maxf(0.0, resume_seconds - delta)
+		if resume_seconds > 0:
+			_update_key_visuals(delta)
+			_display_countdown()
+		else:
+			resume_game()
 		return
 	if state != PLAY: return
 	# A Windows message can still be queued while the frame begins. Keep
@@ -986,7 +1003,7 @@ func _process(delta):
 	var current_segment := maxi(0,song_tempo.times.bsearch(clock,false)-1)
 	if current_segment != segment:
 		segment = current_segment
-		$Game/Left/BPM.text = "%s BPM     /     %.1f×" % [String.num(1.25/song_tempo.steps[segment],4),run.speed]
+		$Game/Left/BPM.text = "%s BPM     /     %.1f×" % [String.num(song_tempo.bpms[segment],4),run.speed]
 	var length := end_clock
 	var from := run_first
 	$Game/Right/Progress.size.x = 265*clampf((clock-from) / maxf(0.001,length-from),0,1)
@@ -1115,13 +1132,23 @@ func pause_game():
 func begin_resume():
 	if state != PAUSE: return
 	state = COUNTDOWN
-	resume_seconds = 3.0
+	resume_seconds = RESUME_SECONDS
+	# Already scored misses must not look like new playable notes.
+	for note in missed_bars: recycle(note)
+	missed_bars.clear()
 	$PauseMenu.hide()
-	$Game/Countdown.text = "3"
+	_display_countdown()
 	$Game/Countdown.show()
+
+func _display_countdown():
+	$Game/Countdown.text = str(ceili(resume_seconds))
+	for note in active:
+		position_note(note, resume_seconds)
 
 func resume_game():
 	if state not in [PAUSE,COUNTDOWN]: return
+	resume_seconds = 0.0
+	for note in active: position_note(note)
 	$Game/Countdown.hide()
 	$PauseMenu.hide()
 	state = PLAY
@@ -1199,6 +1226,9 @@ func update_keys(delta):
 	# A modifier can be visible to Input even if the window missed its key event.
 	var alt = Input.is_physical_key_pressed(KEY_ALT) or Input.is_key_pressed(KEY_ALT)
 	if not replaying and not auto and level == 3 and bindings[5] == KEY_ALT and alt != alt_down: set_alt(alt)
+	_update_key_visuals(delta)
+
+func _update_key_visuals(delta: float):
 	var blend = 1.0-exp(-21*delta)
 	for i in 6:
 		var key = key_nodes[i]

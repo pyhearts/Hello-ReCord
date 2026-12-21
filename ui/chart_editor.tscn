@@ -292,7 +292,7 @@ offset_left = 52
 offset_top = 519
 offset_right = 142
 offset_bottom = 557
-max_length = 7
+max_length = 8
 select_all_on_focus = true
 
 [node name="OffsetLabel" type="Label" parent="."]
@@ -339,7 +339,7 @@ text = "Keys   /   Editor"
 tooltip_text = "Switch between game and editor key bindings"
 
 [node name="Wave" type="Button" parent="."]
-offset_left = 860
+offset_left = 815
 offset_top = 78
 offset_right = 980
 offset_bottom = 107
@@ -361,9 +361,9 @@ text = "Onsets  All"
 tooltip_text = "Cycle all attacks, strong attacks, or hide markers.\nGold = strong, blue = softer. Click marks on the right to audition."
 
 [node name="ZoomOut" type="Button" parent="."]
-offset_left = 556
+offset_left = 585
 offset_top = 78
-offset_right = 596
+offset_right = 619
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -372,9 +372,9 @@ text = "−"
 tooltip_text = "Zoom out  •  Ctrl + wheel"
 
 [node name="ZoomReset" type="Button" parent="."]
-offset_left = 600
+offset_left = 623
 offset_top = 78
-offset_right = 680
+offset_right = 688
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -383,9 +383,9 @@ text = "100%"
 tooltip_text = "Reset timeline zoom"
 
 [node name="ZoomIn" type="Button" parent="."]
-offset_left = 684
+offset_left = 692
 offset_top = 78
-offset_right = 724
+offset_right = 726
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -394,9 +394,9 @@ text = "+"
 tooltip_text = "Zoom in  •  Ctrl + wheel"
 
 [node name="PreviousNote" type="Button" parent="."]
-offset_left = 449
+offset_left = 502
 offset_top = 78
-offset_right = 543
+offset_right = 579
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -405,9 +405,9 @@ text = "‹   Note"
 tooltip_text = "Previous note  •  Page Up"
 
 [node name="NextNote" type="Button" parent="."]
-offset_left = 737
+offset_left = 732
 offset_top = 78
-offset_right = 831
+offset_right = 809
 offset_bottom = 107
 focus_mode = 0
 mouse_default_cursor_shape = 2
@@ -476,16 +476,16 @@ tooltip_text = "Estimated drums and short percussion.\nClick again to return to 
 
 [node name="Split" type="Button" parent="WaveViews"]
 offset_left = 0
-offset_right = 120
+offset_right = 70
 offset_bottom = 25
 focus_mode = 0
 mouse_default_cursor_shape = 2
 theme_override_font_sizes/font_size = 13
 theme_override_styles/pressed = SubResource("active")
 theme_override_styles/hover_pressed = SubResource("active")
-text = "Split view"
+text = "Split"
 toggle_mode = true
-tooltip_text = "Compare the mix, melody, bass and drums on one time axis.\nWaveforms only. Playback uses the original mix."
+tooltip_text = "Compare all waveforms and listen to the original mix."
 
 [node name="Timeline" parent="." instance=ExtResource("timeline")]
 offset_left = 300
@@ -727,9 +727,9 @@ color = Color(0.2, 0.2824, 0.2863, 1)
 
 [node name="NoteCount" type="Label" parent="."]
 offset_left = 1008
-offset_top = 474
+offset_top = 460
 offset_right = 1068
-offset_bottom = 506
+offset_bottom = 488
 mouse_filter = 2
 text = "NOTES"
 vertical_alignment = 1
@@ -740,9 +740,9 @@ theme_override_colors/font_color = Color(0.6118, 0.7059, 0.6824, 1)
 
 [node name="Total" type="Label" parent="."]
 offset_left = 1068
-offset_top = 474
+offset_top = 460
 offset_right = 1228
-offset_bottom = 506
+offset_bottom = 488
 mouse_filter = 2
 text = "0"
 vertical_alignment = 1
@@ -754,21 +754,88 @@ theme_override_fonts/font = SubResource("bold")
 
 [node name="Undo" type="Button" parent="."]
 offset_left = 1008
-offset_top = 516
+offset_top = 488
 offset_right = 1114
-offset_bottom = 554
+offset_bottom = 516
 focus_mode = 0
 mouse_default_cursor_shape = 2
 text = "Undo"
 
 [node name="Redo" type="Button" parent="."]
 offset_left = 1122
-offset_top = 516
+offset_top = 488
 offset_right = 1228
-offset_bottom = 554
+offset_bottom = 516
 focus_mode = 0
 mouse_default_cursor_shape = 2
 text = "Redo"
+
+[node name="Repeat" type="Button" parent="."]
+offset_left = 1008
+offset_top = 520
+offset_right = 1114
+offset_bottom = 548
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+text = "Repeat"
+tooltip_text = "Ctrl+D   Duplicate the selection after its last note"
+
+[node name="Mirror" type="Button" parent="."]
+offset_left = 1122
+offset_top = 520
+offset_right = 1228
+offset_bottom = 548
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+text = "Mirror"
+tooltip_text = "Ctrl+M   Mirror selection including FX"
+
+[node name="Free" type="Button" parent="."]
+offset_left = 1008
+offset_top = 552
+offset_right = 1228
+offset_bottom = 580
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+text = "Free"
+tooltip_text = "Bypass SNAP for mouse input. Hold Alt for temporary free placement."
+toggle_mode = true
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Pitch" type="Button" parent="."]
+offset_left = 426
+offset_top = 78
+offset_right = 496
+offset_bottom = 107
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+text = "Pitch"
+tooltip_text = "Show detected pitches on the timeline"
+toggle_mode = true
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
+
+[node name="Solo" type="Button" parent="."]
+offset_left = 375
+offset_top = 111
+offset_right = 444
+offset_bottom = 136
+focus_mode = 0
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 13
+text = "Solo"
+tooltip_text = "Listen to the selected instrument. Select Melody, Bass or Drums."
+toggle_mode = true
+theme_override_styles/pressed = SubResource("active")
+theme_override_styles/hover_pressed = SubResource("active")
+theme_override_colors/font_pressed_color = Color(0.8157, 0.9804, 0.4471, 1)
 
 [node name="Transport" type="ColorRect" parent="."]
 offset_left = 0
@@ -925,9 +992,9 @@ theme_override_colors/font_hover_pressed_color = Color(0.8157, 0.9804, 0.4471, 1
 
 [node name="Position" type="Label" parent="."]
 offset_left = 1008
-offset_top = 574
+offset_top = 588
 offset_right = 1190
-offset_bottom = 608
+offset_bottom = 618
 theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 text = "BAR  001     BEAT  1"
@@ -1123,10 +1190,11 @@ offset_right = 111
 offset_bottom = 161
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
-theme_override_constants/line_spacing = 4
+theme_override_constants/line_spacing = 1
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 text = "Click
 Drag
+Alt + click
 Right click
 S  D  L  ;
 J  K"
@@ -1138,10 +1206,11 @@ offset_right = 252
 offset_bottom = 161
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
-theme_override_constants/line_spacing = 4
+theme_override_constants/line_spacing = 1
 theme_override_colors/font_color = Color(0.94, 0.95, 0.9, 1)
 text = "Add / remove
 Draw / resize hold
+Free placement
 Delete note
 Tap notes
 FX notes  ·  SC"
@@ -1230,9 +1299,9 @@ Close help"
 
 [node name="Help" type="Button" parent="."]
 offset_left = 1198
-offset_top = 576
+offset_top = 588
 offset_right = 1228
-offset_bottom = 606
+offset_bottom = 618
 focus_mode = 0
 mouse_default_cursor_shape = 2
 tooltip_text = "Keyboard shortcuts  •  F1"
@@ -1341,9 +1410,9 @@ offset_bottom = 329
 theme_override_font_sizes/font_size = 13
 mouse_filter = 2
 vertical_alignment = 0
-text = "Ctrl + C
-Ctrl + X
+text = "Ctrl + C / X
 Ctrl + V
+Ctrl + D
 Ctrl + M
 Ctrl + ←/→
 Ctrl + 1–8"
@@ -1358,9 +1427,9 @@ offset_bottom = 329
 theme_override_font_sizes/font_size = 13
 mouse_filter = 2
 vertical_alignment = 0
-text = "Copy
-Cut
+text = "Copy / cut
 Paste at line
+Repeat selection
 Mirror lanes
 Timing ±0.1 ms
 Snap division"
@@ -1659,43 +1728,60 @@ theme_override_fonts/font = SubResource("body")
 theme_override_font_sizes/font_size = 16
 theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
 
+[node name="TimingFields" type="Label" parent="StudioPanel/Sheet"]
+offset_left = 375
+offset_top = 113
+offset_right = 675
+offset_bottom = 132
+theme_override_font_sizes/font_size = 12
+text = "TICK                     BPM                      OFFSET  ±ms"
+
 [node name="Tick" type="LineEdit" parent="StudioPanel/Sheet"]
 offset_left = 375
-offset_top = 122
+offset_top = 136
 offset_right = 470
-offset_bottom = 160
+offset_bottom = 170
 placeholder_text = "Tick"
 
 [node name="BPM" type="LineEdit" parent="StudioPanel/Sheet"]
 offset_left = 478
-offset_top = 122
+offset_top = 136
 offset_right = 572
-offset_bottom = 160
+offset_bottom = 170
 placeholder_text = "BPM"
 
-[node name="Add" type="Button" parent="StudioPanel/Sheet"]
+[node name="SectionOffset" type="LineEdit" parent="StudioPanel/Sheet"]
 offset_left = 581
-offset_top = 122
+offset_top = 136
 offset_right = 673
-offset_bottom = 160
-text = "Add"
+offset_bottom = 170
+tooltip_text = "Additional offset from this tick. Positive is later. Enter 0 to return to the song offset."
+theme_override_font_sizes/font_size = 14
+
+[node name="Add" type="Button" parent="StudioPanel/Sheet"]
+offset_left = 375
+offset_top = 179
+offset_right = 520
+offset_bottom = 212
+text = "Add / update"
 focus_mode = 0
 mouse_default_cursor_shape = 2
 
 
 [node name="Changes" type="ItemList" parent="StudioPanel/Sheet"]
 offset_left = 375
-offset_top = 170
+offset_top = 221
 offset_right = 673
-offset_bottom = 285
+offset_bottom = 338
+theme_override_font_sizes/font_size = 14
 
 
 [node name="Remove" type="Button" parent="StudioPanel/Sheet"]
-offset_left = 375
-offset_top = 294
+offset_left = 528
+offset_top = 179
 offset_right = 673
-offset_bottom = 331
-text = "Remove selected change"
+offset_bottom = 212
+text = "Remove"
 focus_mode = 0
 mouse_default_cursor_shape = 2
 
@@ -1724,7 +1810,7 @@ offset_left = 375
 offset_top = 515
 offset_right = 673
 offset_bottom = 567
-text = "Double-click a candidate to set offset.\nTick 0 uses the main BPM field."
+text = "Double-click a candidate to set song offset.\nTick 0 sets the base BPM."
 vertical_alignment = 1
 clip_text = true
 mouse_filter = 2
@@ -1748,25 +1834,41 @@ theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
 offset_left = 702
 offset_top = 122
 offset_right = 1042
-offset_bottom = 477
+offset_bottom = 257
 theme_override_font_sizes/font_size = 14
 
 [node name="Seek" type="Button" parent="StudioPanel/Sheet"]
 offset_left = 702
-offset_top = 487
+offset_top = 265
 offset_right = 1042
-offset_bottom = 525
+offset_bottom = 301
 text = "Go to selected point"
 focus_mode = 0
 mouse_default_cursor_shape = 2
 
 
+[node name="Scan" type="Label" parent="StudioPanel/Sheet"]
+offset_left = 702
+offset_top = 315
+offset_right = 1043
+offset_bottom = 345
+theme_override_colors/font_color = Color(0.81,0.98,0.44,1)
+text = "SECTION BPM"
+
+[node name="Sections" type="ItemList" parent="StudioPanel/Sheet"]
+offset_left = 702
+offset_top = 352
+offset_right = 1042
+offset_bottom = 509
+theme_override_font_sizes/font_size = 14
+tooltip_text = "8-second windows and the A–B range. Estimated tempo may be half or double."
+
 [node name="Help" type="Label" parent="StudioPanel/Sheet"]
 offset_left = 702
-offset_top = 533
+offset_top = 515
 offset_right = 1046
 offset_bottom = 565
-text = "Warnings do not block saving."
+text = "Select a section, check its tick and BPM,\nthen choose Add / update and Apply."
 vertical_alignment = 1
 clip_text = true
 mouse_filter = 2

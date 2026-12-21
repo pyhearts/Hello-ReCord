@@ -24,7 +24,14 @@ func push(frames: PackedVector2Array, first: int, last: int, power: float):
 	for j in range(1,SAMPLES+1):
 		var end := first + (last-first)*j/SAMPLES
 		var sum := Vector2.ZERO
-		for i in range(start,end): sum += frames[i]
+		var middle := (start+end)/2
+		for i in range(start,middle): sum += frames[i]
+		var left := sum
+		for i in range(middle,end): sum += frames[i]
+		if layers.audio:
+			var mono := Vector2(0.6,0.4)
+			layers.audio.source[treble.size()*SAMPLES+j-1] = Vector2(
+				left.dot(mono)/maxi(1,middle-start),(sum-left).dot(mono)/maxi(1,end-middle))
 		var sample := sum / maxi(1,end-start)
 		buffer.append(sample)
 		high -= 0.5 * sample.length_squared() * (end-start)
@@ -46,6 +53,7 @@ func _frame():
 		flux += rise*rise / (level+0.006)
 		previous[k] = level
 	changes.append(flux)
+	if layers.audio: layers.audio.capture(fft.spectrum)
 	layers.push(previous.duplicate())
 	buffer = buffer.slice(SAMPLES*HOP)
 

@@ -7,6 +7,13 @@ const RADIUS := 10
 const HOP := 2
 var history: Array[PackedFloat32Array] = []
 var levels := PackedVector3Array()
+const PartAudio = preload("res://core/part_audio.gd")
+var audio: PartAudio
+var pitches := PackedVector2Array()
+var masks := PackedVector2Array()
+
+func _init():
+	masks.resize(64)
 
 func push(frame: PackedFloat32Array):
 	if history.is_empty():
@@ -21,6 +28,9 @@ func _separate() -> Vector3:
 	var melody := 0.0
 	var bass := 0.0
 	var drums := 0.0
+	var peaks := Vector2.ZERO
+	var bins := Vector2i.ZERO
+	masks.fill(Vector2.ZERO)
 	for k in range(1,frame.size()):
 		var amplitude := frame[k]
 		if amplitude < 0.00001: continue
@@ -47,6 +57,24 @@ func _separate() -> Vector3:
 		var upper := smoothstep(140.0,220.0,k*31.25)
 		bass += tonal*(1.0-upper)
 		melody += tonal*upper
+		masks[k] = Vector2(upper,1.0-upper)*(1.0-mask)
+		if k+1<frame.size() and amplitude>=frame[k-1] and amplitude>frame[k+1]:
+			var part := 0 if upper>=0.5 else 1
+			if tonal>peaks[part]:
+				peaks[part] = tonal
+				bins[part] = k
+	if audio: audio.synthesize(masks)
+	var notes := Vector2.ZERO
+	for part in 2:
+		var k := bins[part]
+		var energy := melody if part==0 else bass
+		if k<1 or peaks[part]<maxf(0.000001,energy*0.13+drums*0.035): continue
+		var left := log(maxf(frame[k-1],1e-8))
+		var right := log(maxf(frame[k+1],1e-8))
+		var shift := 0.5*(right-left)/maxf(0.00001,2*log(frame[k])-left-right)
+		var hz := 31.25*(k+clampf(shift,-0.5,0.5))
+		notes[part] = roundf(69+12*log(hz/440.0)/log(2.0))
+	pitches.append(notes)
 	return Vector3(sqrt(melody),sqrt(bass),sqrt(drums))
 
 # Median of five using compare/exchange, without allocating an array per bin.

@@ -1,6 +1,10 @@
 extends Control
 
 signal edited(tick: int, lane: int, tail: int)
+signal placed(tick: int, lane: int, tail: int, raw: float)
+var free_mode := false
+var free_drag := false
+var raw_anchor := 0.0
 signal settle_scroll
 signal edit_rejected(message: String)
 signal seek_tick(tick: int)
@@ -38,6 +42,7 @@ const NOTE = preload("res://ui/note.tscn")
 const COLORS = [Color("f0ead2"), Color("a3ccbc"), Color("a3ccbc"), Color("f0ead2"), Color("d0fa72"), Color("d0fa72")]
 
 @onready var lanes := [$Lane0, $Lane1, $Lane2, $Lane3, $Lane4, $Lane5]
+@onready var rounded_material: Material = $Window/Ghost.material
 @onready var baseline: float = $Window/Playhead.position.y + 1
 var notes: Dictionary
 var tails: Dictionary
@@ -68,7 +73,7 @@ func _ready():
 func set_wave_style(opacity: float, mode: int, view: int):
 	wave_view = view
 	wave.set_shader_parameter("view",wave_view if has_layers else WaveView.MIX)
-	$Window/Waveform.modulate.a = opacity
+	$Window/Waveform.modulate.a = opacity*(0.28 if $Window/PitchRoll.visible else 1.0)
 	$Window/Onsets.modulate.a = sqrt(opacity)
 	onset_mode = mode
 	wave.set_shader_parameter("emphasis",mode != 2)
@@ -76,6 +81,8 @@ func set_wave_style(opacity: float, mode: int, view: int):
 	if $Window/Waveform.visible: display(playhead)
 
 func set_waveform(data: Dictionary):
+	$Window/PitchRoll.pitches = data.get("pitches",PackedVector2Array())
+	$Window/PitchRoll.queue_redraw()
 	$Window/Waveform.hide()
 	$Window/Onsets.hide()
 	_highlight(null)
@@ -270,6 +277,9 @@ func can_place(tick: int, lane: int, tail: int) -> bool:
 	if index < group.size() and group[index] == tick: index += 1
 	return index == group.size() or group[index] > tail
 
+func _note_color(tick: int, lane: int) -> Color:
+	return SELECTED if selection.has(Vector2i(tick,lane)) else COLORS[lane]
+
 func _body_position(body: Control, tick: int, lane: int, tail: int, color: Color, timing := shifts):
 	var track: Control = lanes[lane]
 	body.position = Vector2(track.position.x + 9, _note_y(tail,lane,tick,timing))
@@ -288,7 +298,7 @@ func _display_holds(first: int, end: int):
 			var tail := tail_at(tick, lane)
 			if tail == tick or tail < first: continue
 			var body := _pooled($Window/Holds, HOLD, used)
-			var tint: Color = SELECTED if selection.has(Vector2i(tick,lane)) else COLORS[lane]
+			var tint := _note_color(tick,lane)
 			_body_position(body, tick, lane, tail, tint if tail < limit else Color("ff857c"))
 			body.set_meta("head", Vector2i(tick, lane))
 			if lane == drag_lane and tick == anchor_tick:
@@ -305,17 +315,20 @@ func _bar_height(tick: int, lane: int) -> float:
 
 func _bar_position(bar: Control, tick: int, lane: int, timing := shifts):
 	var track: Control = lanes[lane]
+	bar.material = rounded_material if lane < 4 else null
+	if lane < 4: bar.set_instance_shader_parameter(&"inner_lane", lane == 1 or lane == 2)
 	var height := _bar_height(tick,lane)
 	bar.position = Vector2(track.position.x + 2, _note_y(tick,lane,tick,timing) - height / 2.0)
 	bar.size = Vector2(track.size.x - 4, 16)
 	bar.scale.y = height / 16.0
-	bar.color = SELECTED if selection.has(Vector2i(tick,lane)) else COLORS[lane]
+	bar.color = _note_color(tick,lane)
 	if tail_at(tick, lane) >= limit: bar.color = Color("ff857c")
 
 func display(cursor: float):
 	if moving: $Window/MovePreview.position.y += (cursor - playhead) * scale_y
 	playhead = cursor
 	origin = baseline + cursor * scale_y
+	if $Window/PitchRoll.visible: $Window/PitchRoll.display(tempo,origin,scale_y)
 	$Window/Playhead.visible = limit > 0 and cursor < limit
 	if $Window/Waveform.visible:
 		var segments := PackedVector3Array()
@@ -325,7 +338,7 @@ func display(cursor: float):
 			if i>start and y < 0: break
 			segments.append(Vector3(y,tempo.times[i]*Analysis.BINS_PER_SECOND,tempo.steps[i]*Analysis.BINS_PER_SECOND/scale_y))
 		wave.set_shader_parameter("segment_count",segments.size())
-		segments.resize(64)
+		segments.resize(128)
 		wave.set_shader_parameter("segments",segments)
 		_display_onsets()
 	var first := maxi(0, floori((origin - $Window.size.y - 12) / scale_y))
@@ -443,6 +456,7 @@ func clear_selection():
 	display(playhead)
 
 func cancel_drag():
+	free_drag = false
 	selecting = false
 	moving = false
 	toggle_note = false
@@ -462,10 +476,12 @@ func _is_drag(pos: Vector2) -> bool:
 	# Only deliberate scrolling moves the press point. Playback can advance during a click.
 	var scroll_delta := origin - press_origin if drag_scrolled else 0.0
 	var travel := absf(pos.y - press_pos.y - scroll_delta)
+	if free_drag: return travel>=4.0 and roundi((origin-pos.y)/scale_y)!=anchor_tick
 	return travel >= stride * scale_y * 0.5 and _tick(pos.y) != press_grid
 
 func _drag_range(pos: Vector2) -> Vector2i:
 	var target := clampi(_tick(pos.y), 0, maxi(0, limit - 1))
+	if free_drag: target = clampi(roundi((origin-pos.y)/scale_y),0,maxi(0,limit-1))
 	if _has_note(anchor_tick, drag_lane):
 		return Vector2i(anchor_tick, maxi(anchor_tick, target))
 	return Vector2i(mini(anchor_tick, target), maxi(anchor_tick, target))
@@ -504,7 +520,8 @@ func _move_delta(pos: Vector2) -> Vector2i:
 	var travel := press_pos.y - pos.y
 	if not drag_scrolled and absf(travel) < 4.0 and lane == drag_lane: return Vector2i.ZERO
 	travel += origin - press_origin
-	return Vector2i(roundi(travel / (stride * scale_y)) * stride, ORDER.find(lane) - ORDER.find(drag_lane))
+	var step := 1 if free_drag else stride
+	return Vector2i(roundi(travel / (step * scale_y)) * step, ORDER.find(lane) - ORDER.find(drag_lane))
 
 func show_move_preview(targets: Dictionary, timing: Dictionary, valid: bool):
 	var preview := $Window/MovePreview
@@ -527,7 +544,7 @@ func show_move_preview(targets: Dictionary, timing: Dictionary, valid: bool):
 	for i in range(bodies, $Window/MovePreview/Holds.get_child_count()): $Window/MovePreview/Holds.get_child(i).hide()
 	preview.show()
 
-func _hover(pos: Vector2):
+func _hover(pos: Vector2, alt := Input.is_key_pressed(KEY_ALT)):
 	$Window/Ghost.hide()
 	$Window/DragBody.hide()
 	_highlight(_marker_at(pos) if drag_lane < 0 else null)
@@ -552,6 +569,9 @@ func _hover(pos: Vector2):
 		var span := _drag_range(pos) if dragging else Vector2i(anchor_tick, anchor_tick)
 		var valid := _can_drag(span)
 		_bar_position($Window/Ghost, span.x, drag_lane)
+		if free_drag and not _has_note(span.x,drag_lane):
+			var raw := raw_anchor if span.x==anchor_tick else (origin-pos.y)/scale_y
+			$Window/Ghost.position.y -= (raw-span.x)*scale_y
 		$Window/Ghost.color = COLORS[drag_lane] if valid else Color("ff615b")
 		$Window/Ghost.show()
 		if span.y > span.x:
@@ -564,17 +584,19 @@ func _hover(pos: Vector2):
 		return
 	var lane := _lane(pos)
 	if lane < 0: return
-	var tick := _pick(pos, lane)
+	var free := free_mode or alt
+	var tick := roundi((origin-pos.y)/scale_y) if free else _pick(pos,lane)
 	if selection.has(Vector2i(tick,lane)):
 		mouse_default_cursor_shape = CURSOR_MOVE
 		return
 	if can_place(tick, lane, tick) and not _has_note(tick, lane):
 		_bar_position($Window/Ghost, tick, lane)
+		if free: $Window/Ghost.position.y = pos.y-_bar_height(tick,lane)*0.5
 		$Window/Ghost.show()
 
 func _gui_input(event):
 	if event is InputEventMouseMotion:
-		_hover(event.position)
+		_hover(event.position,event.alt_pressed)
 		return
 	if not event is InputEventMouseButton: return
 	if event.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]: return
@@ -591,12 +613,17 @@ func _gui_input(event):
 			cancel_drag()
 			if delta != Vector2i.ZERO: move_selection.emit(delta.x, delta.y)
 			return
-		var span := _drag_range(pos)
 		var moved := _is_drag(pos)
+		var span := _drag_range(pos) if moved else Vector2i(anchor_tick,anchor_tick)
 		var valid := _can_drag(span)
+		var precise := free_drag and not _has_note(anchor_tick,lane)
+		var raw := raw_anchor if not moved or span.x==anchor_tick else (origin-pos.y)/scale_y
 		cancel_drag()
 		if not $Window.get_rect().has_point(pos): return
-		if moved:
+		if precise:
+			if valid: placed.emit(span.x,lane,span.y,raw)
+			else: edit_rejected.emit("Notes overlap")
+		elif moved:
 			if valid: edited.emit(span.x, lane, span.y)
 			else: edit_rejected.emit("Notes overlap")
 		elif _has_note(anchor_tick, lane):
@@ -630,10 +657,15 @@ func _gui_input(event):
 		if tick == anchor_tick and lane == drag_lane: cancel_drag()
 		if tick >= 0: edited.emit(tick, lane, -1)
 		return
+	var free: bool = free_mode or event.alt_pressed
+	raw_anchor = (origin-pos.y)/scale_y
+	if free and not selection.has(Vector2i(tick,lane)) and not tails.has(Vector2i(tick,lane)):
+		tick = roundi(raw_anchor)
 	if tick == -1:
 		edit_rejected.emit("Click closer to note")
 		return
 	if selection.has(Vector2i(tick,lane)):
+		free_drag = free
 		moving = true
 		drag_lane = lane
 		press_pos = pos
@@ -644,6 +676,7 @@ func _gui_input(event):
 		edit_rejected.emit("Outside audio" if tick < 0 or tick >= limit else "Notes overlap")
 		return
 	drag_lane = lane
+	free_drag = free
 	anchor_tick = tick
 	press_grid = _tick(pos.y)
 	press_origin = origin

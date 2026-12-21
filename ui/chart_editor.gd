@@ -7,6 +7,10 @@ const Tempo = preload("res://core/tempo_map.gd")
 var tempo := Tempo.new(120,0)
 var metadata := {}
 var staged_changes := []
+var staged_bpm := ""
+var sections := []
+var source_stream: AudioStream
+var parts: Array[AudioStreamWAV] = []
 var estimate := {}
 var recording := false
 var pressed_at := {}
@@ -94,6 +98,11 @@ var original_level := 0
 @onready var editor_level := player.volume_db
 
 func _ready():
+	$Solo.disabled = true
+	$Solo.toggled.connect(_toggle_solo)
+	$Pitch.toggled.connect(func(enabled):
+		timeline.get_node("Window/PitchRoll").visible = enabled
+		_update_tools())
 	for button in $WaveViews.get_children():
 		button.pressed.connect(_select_wave.bind(button.get_index()))
 	$KeyMode.pressed.connect(func():
@@ -128,6 +137,8 @@ func _ready():
 	sheet.get_node("Mark").pressed.connect(func(): sheet.get_node("Preview").text = str(roundi(play_time*1000)))
 	sheet.get_node("Add").pressed.connect(_add_tempo)
 	sheet.get_node("Remove").pressed.connect(_remove_tempo)
+	sheet.get_node("Changes").item_selected.connect(_edit_change)
+	sheet.get_node("Sections").item_selected.connect(_pick_section)
 	sheet.get_node("Seek").pressed.connect(_seek_issue)
 	sheet.get_node("Issues").item_activated.connect(func(_i): _seek_issue())
 	sheet.get_node("Onsets").item_activated.connect(_choose_onset)
@@ -166,6 +177,10 @@ func _ready():
 	$Play.pressed.connect(toggle_play)
 	$Undo.pressed.connect(undo)
 	$Redo.pressed.connect(redo)
+	$Repeat.pressed.connect(_repeat_selection)
+	$Mirror.pressed.connect(_move_selection.bind(0,0,true))
+	$Free.toggled.connect(func(enabled): timeline.free_mode = enabled)
+	timeline.placed.connect(_place_free)
 	timeline.edited.connect(edit_cell)
 	timeline.settle_scroll.connect(_finish_scroll)
 	timeline.edit_rejected.connect(_notice)
@@ -224,7 +239,24 @@ func _select_wave(view: int):
 	elif wave_view == view:
 		view = WaveView.SPLIT
 	wave_view = view
+	if $Solo.button_pressed:
+		if view in [WaveView.SPLIT,WaveView.MIX]: $Solo.button_pressed = false
+		else: _toggle_solo(true)
 	_update_tools()
+
+func _toggle_solo(enabled: bool):
+	if not source_stream or parts.size()!=3: return
+	if enabled and wave_view in [WaveView.MIX,WaveView.SPLIT]:
+		wave_view = WaveView.MELODY
+		_update_tools()
+	var playing := player.playing
+	_stop_audition()
+	player.stream = parts[wave_view-1] if enabled else source_stream
+	audition.stream = player.stream
+	if playing: _start_player()
+
+func original_audio() -> AudioStream:
+	return source_stream if player.stream in parts else player.stream
 
 func _update_tools():
 	edit_keys = game_keys.duplicate() if use_game_keys else EDIT_KEYS.duplicate()
@@ -242,7 +274,7 @@ func _update_tools():
 		var head: Label=timeline.get_node("Head"+str(i))
 		head.text=("FX " if i>=4 else "")+label
 		head.add_theme_font_size_override("font_size",12 if head.text.length()>6 else 15)
-	$Shortcuts/Sheet/EditKeys.text="Click\nDrag\nRight click\n"+" ".join(names.slice(0,4))+"\n"+names[4]+"  "+names[5]
+	$Shortcuts/Sheet/EditKeys.text="Click\nDrag\nAlt + click\nRight click\n"+" ".join(names.slice(0,4))+"\n"+names[4]+"  "+names[5]
 	$Shortcuts/Sheet/EditKeys.clip_text=true
 	$Shortcuts/Sheet/PlaybackKeys.text=transport+"\n↑  ↓  /  Wheel\n←  →\n[   ]\nR\nShift + R"
 	$StudioPanel/Sheet/RecHelp.text="Use "+"  ".join(names)+"\nHold to draw. Stop REC to group edits."
@@ -333,7 +365,7 @@ func _open_generator():
 		label.add_theme_font_size_override("font_size",timeline.get_node(path).get_theme_font_size("font_size"))
 	var count := 0
 	for row in patterns[level].values(): count += row.size()
-	$AutoChart.open(player.stream,tempo,level,$SongTitle.text,count)
+	$AutoChart.open(original_audio(),tempo,level,$SongTitle.text,count)
 
 func _test_generated(notes: Dictionary, tails: Dictionary, start: float):
 	_play_snapshot(notes,tails,{},start,_length())
@@ -371,6 +403,8 @@ func _play_snapshot(notes: Dictionary, tails: Dictionary, timing: Dictionary, fi
 	snapshot.title = $SongTitle.text
 	snapshot.bpm = $Bpm.text.to_float()
 	snapshot.offset_ms = $Offset.text.to_float()
+	if not Tempo.valid(snapshot.get("bpm_changes",[]),snapshot.bpm):
+		return fail("Check section offsets and BPM before testing.")
 	Store.encode(snapshot,level,notes,tails,timing)
 	if not Store.valid_shifts(snapshot,level,notes,_length()):
 		return fail("Check note timing after the tempo or offset change.")
@@ -425,6 +459,8 @@ func _close():
 	audition.stream = null
 	player.stop()
 	player.stream = null
+	source_stream = null
+	parts.clear()
 	hide()
 	closed.emit(original_id, level if selected >= 0 else original_level)
 
@@ -603,6 +639,11 @@ func _cover_controls():
 	$Cover.text = "Cover" if selected < 0 else "Change cover"
 
 func _sync_audio(auto_align := false):
+	if player.stream in parts: player.stream = source_stream
+	source_stream = player.stream
+	parts.clear()
+	$Solo.set_pressed_no_signal(false)
+	$Solo.disabled = true
 	$AutoChart.reset()
 	$Generate.disabled = not player.stream
 	audition.stream = player.stream
@@ -618,6 +659,7 @@ func _sync_audio(auto_align := false):
 	timeline.set_waveform({})
 	detected_ms = -1
 	estimate = {}
+	sections.clear()
 	$AutoOffset.disabled = true
 	$AutoOffset.text = "Auto offset"
 	$AutoOffset.tooltip_text = ""
@@ -627,6 +669,7 @@ func _sync_audio(auto_align := false):
 	align_import = auto_align
 	analysis = Analysis.new()
 	analysis.estimate = true
+	analysis.bpm_hint = clampf($Bpm.text.to_float(),1,999)
 	if analysis.begin(player.stream) != OK:
 		player.volume_db = editor_level
 		_stop_analysis()
@@ -657,8 +700,16 @@ func _finish_analysis():
 	else:
 		player.volume_db = editor_level + data.gain_db
 	timeline.set_waveform(data)
+	for i in data.tracks.size():
+		var part := AudioStreamWAV.new()
+		part.format = AudioStreamWAV.FORMAT_16_BITS
+		part.mix_rate = 4000 if i==1 else 8000
+		part.data = data.tracks[i]
+		parts.append(part)
+	$Solo.disabled = parts.size()!=3
 	detected_ms = data.onset
 	estimate = data.estimate
+	sections = data.sections
 	if $StudioPanel.visible: _show_estimate()
 	$AutoOffset.disabled = detected_ms < 0
 	$AutoOffset.text = "Auto offset" if detected_ms >= 0 else "No onset detected"
@@ -739,7 +790,8 @@ func _changed(_value, note_edit := false):
 	_refresh()
 
 func _length() -> float:
-	return player.stream.get_length() if player.stream else 0.0
+	var stream := original_audio()
+	return stream.get_length() if stream else 0.0
 
 func _seconds() -> float:
 	return 240.0 / (BAR * clampf($Bpm.text.to_float(), 1.0, 999.0))
@@ -816,6 +868,46 @@ func _nudge(us: int):
 			return _notice("Timing limit reached at half a tick")
 		if shifted: changes[key] = shifted
 	_batch(timeline.selection,timeline.selection,changes)
+
+func _place_free(tick: int, lane: int, tail: int, raw: float):
+	var key := Vector2i(tick,lane)
+	var us := roundi((tempo.seconds(raw)-tempo.seconds(tick))*1e6)
+	# One fine shift applies to both ends of a hold, even across tempo changes.
+	for at in [tick,tail]:
+		var center := tempo.seconds(at)
+		var low := maxi(ceili(-center*1e6),floori((tempo.seconds(at-0.5)-center)*1e6)+1)
+		var high := ceili((minf(_length(),tempo.seconds(at+0.5))-center)*1e6)-1
+		us = clampi(us,low,high)
+	_batch({},{key:tail},{key:us} if us else {})
+	timeline.clear_selection()
+
+func _repeat_selection():
+	var group: Dictionary = timeline.selection
+	if group.is_empty(): return _notice("Select notes first")
+	var first := 2147483647
+	var end := 0
+	for key in group:
+		first = mini(first,key.x)
+		end = maxi(end,group[key])
+	# Infer the subdivision from the selected heads, independent of zoom.
+	var unit := 0
+	for key in group:
+		var gap: int = key.x-first
+		while gap:
+			var remainder := unit%gap
+			unit = gap
+			gap = remainder
+	if not unit: unit = timeline.stride
+	var span := ((end-first)/unit+1)*unit
+	var added := {}
+	var timing := {}
+	for key in group:
+		var target := Vector2i(key.x+span,key.y)
+		added[target] = group[key]+span
+		if shifts[level].has(key): timing[target] = shifts[level][key]
+	_batch({},added,timing)
+	if timeline.selection==added and first+span>_cursor()+timeline.baseline/timeline.scale_y:
+		seek(tempo.seconds(first+span))
 
 func _copy():
 	if timeline.selection.is_empty(): return _notice("Select notes first")
@@ -900,6 +992,14 @@ func _key_note(lane: int):
 	_finish_scroll()
 	var cursor := _cursor()
 	var exact := roundi(cursor)
+	if timeline.free_mode:
+		if lane in patterns[level].get(exact,[]):
+			edit_cell(exact,lane,-1)
+		elif timeline.can_place(exact,lane,exact):
+			_place_free(exact,lane,exact,cursor)
+		else:
+			_notice("Outside audio or overlap")
+		return
 	var tick := roundi(cursor / timeline.stride) * int(timeline.stride)
 	# Jump-to-note can land on a finer subdivision than the current grid.
 	if absf(cursor - exact) < 0.0001 and lane in patterns[level].get(exact, []):
@@ -927,6 +1027,9 @@ func _restore(op, value):
 	_cancel_scroll()
 	if op.has("metadata"):
 		metadata = value.duplicate(true)
+		if op.has("base"):
+			$Bpm.text = op.base if is_same(value,op.before) else op.next_base
+			_sync_fields()
 		_changed("")
 		return
 	if op.has("rating"):
@@ -1126,7 +1229,9 @@ func _clock(seconds: float):
 
 func _process(delta):
 	if not visible: return
-	if analysis and not analysis.thread.is_alive(): _finish_analysis()
+	if analysis:
+		if analysis.thread.is_alive(): $AutoOffset.text = "Analyzing   %d%%" % analysis.progress
+		else: _finish_analysis()
 	var direction := int(up_held) - int(down_held)
 	if direction:
 		repeat_delay -= delta
@@ -1214,6 +1319,8 @@ func save(automatic := false):
 	if numbers.max() > 0: output.chart_levels = numbers
 	else: output.erase("chart_levels")
 	_put_metadata(output)
+	if not Tempo.valid(output.get("bpm_changes",[]),output.bpm):
+		return _save_error("Section offsets would reverse time. Check Song tools.",automatic)
 	var save_tempo := Tempo.new(output.bpm,_offset(),output.get("bpm_changes",[]))
 	var limit := ceili(save_tempo.tick_at(_length()) - 0.000001)
 	Store.encode_all(output,patterns,endings,shifts,grids)
@@ -1381,6 +1488,7 @@ func _input(event):
 		_copy()
 		_batch(timeline.selection,{})
 	elif event.ctrl_pressed and event.keycode == KEY_V: _paste()
+	elif event.ctrl_pressed and event.keycode == KEY_D: _repeat_selection()
 	elif event.ctrl_pressed and event.keycode == KEY_M: _move_selection(0,0,true)
 	elif event.keycode == KEY_DELETE: _batch(timeline.selection,{})
 	elif event.ctrl_pressed or event.alt_pressed: return
@@ -1425,8 +1533,8 @@ func _open_studio():
 	for i in META.size(): sheet.get_node(FIELDS[i]).text = str(metadata.get(META[i],""))
 	if metadata.has("preview_ms"): sheet.get_node("Preview").text = str(int(metadata.preview_ms))
 	staged_changes = metadata.get("bpm_changes",[]).duplicate(true)
-	sheet.get_node("Tick").text = str(roundi(_cursor()/timeline.stride)*timeline.stride)
-	sheet.get_node("BPM").text = $Bpm.text
+	staged_bpm = $Bpm.text
+	_fill_tempo(maxi(0,roundi(_cursor()/timeline.stride)*timeline.stride))
 	sheet.get_node("File").text = $Filename.text
 	_refresh_changes()
 	_show_estimate()
@@ -1439,6 +1547,17 @@ func _open_studio():
 	$StudioPanel.show()
 
 func _show_estimate():
+	var rows: ItemList = sheet.get_node("Sections")
+	rows.clear()
+	if loop_a>=0 and loop_b-loop_a>=2.0 and not analysis:
+		var local := Analysis.Estimate.section(timeline.onset_bins,timeline.strengths,loop_a,loop_b,clampf($Bpm.text.to_float(),1,999))
+		if local>0:
+			rows.add_item("A – B    /    %.2f BPM" % local)
+			rows.set_item_metadata(0,{"time":loop_a,"bpm":local})
+	for item in sections:
+		rows.add_item("%s – %s    /    %.2f BPM" % [_clock(item.time),_clock(item.end),item.bpm])
+		rows.set_item_metadata(rows.item_count-1,item)
+	sheet.get_node("Scan").text = "Analyzing…" if analysis else "SECTION BPM" if rows.item_count else "No steady pulse detected"
 	var list: ItemList = sheet.get_node("Onsets")
 	list.clear()
 	sheet.get_node("Guess").text = "Analyzing…" if analysis else "No beat detected"
@@ -1463,19 +1582,53 @@ func _choose_onset(index: int):
 func _refresh_changes():
 	var list: ItemList = sheet.get_node("Changes")
 	list.clear()
+	var offset := 0.0
 	for c in staged_changes:
-		list.add_item("Tick %d     /     %.3f BPM" % [c.tick,c.bpm])
+		offset = c.get("offset_ms",offset)
+		list.add_item("%d     /     %s BPM     /     %+.3f ms" % [c.tick,String.num(c.bpm,4),offset])
+	sheet.get_node("Tempo").text = "TEMPO MAP    /    Base %s" % staged_bpm
+
+func _fill_tempo(tick: int):
+	var bpm := staged_bpm.to_float()
+	var offset := 0.0
+	for c in staged_changes:
+		if c.tick>tick: break
+		bpm = c.bpm
+		offset = c.get("offset_ms",offset)
+	sheet.get_node("Tick").text = str(tick)
+	sheet.get_node("BPM").text = String.num(bpm,4)
+	sheet.get_node("SectionOffset").text = String.num(offset,3)
+
+func _edit_change(index: int):
+	_fill_tempo(staged_changes[index].tick)
+
+func _pick_section(index: int):
+	var item: Dictionary = sheet.get_node("Sections").get_item_metadata(index)
+	var map := Tempo.new(clampf(staged_bpm.to_float(),1,999),_offset(),staged_changes)
+	_fill_tempo(maxi(0,roundi(map.tick_at(item.time)/timeline.stride)*timeline.stride))
+	sheet.get_node("BPM").text = String.num(item.bpm,2)
 
 func _add_tempo():
 	var tick: String = sheet.get_node("Tick").text
 	var bpm: String = sheet.get_node("BPM").text
-	if not tick.is_valid_int() or tick.to_int()<=0 or tick.to_int()>2147483647 or not bpm.is_valid_float() or bpm.to_float()<1 or bpm.to_float()>999:
-		return fail("Use a positive tick and BPM from 1 to 999.")
+	var offset: String = sheet.get_node("SectionOffset").text.strip_edges()
+	if not tick.is_valid_int() or tick.to_int()<0 or tick.to_int()>2147483647 or not bpm.is_valid_float() or not (bpm.to_float()>=1 and bpm.to_float()<=999):
+		return fail("Use a non-negative tick and BPM from 1 to 999.")
+	if not offset.is_valid_float() or not is_finite(offset.to_float()) or absf(offset.to_float())>_length()*1000:
+		return fail("Check the additional offset in milliseconds.")
+	if tick.to_int()==0:
+		if offset.to_float()!=0: return fail("Use the main OFFSET field for tick 0.")
+		if not Tempo.valid(staged_changes,bpm.to_float()): return fail("Section offsets would reverse time.")
+		staged_bpm = String.num(bpm.to_float(),4)
+		_refresh_changes()
+		return
 	var trial := staged_changes.duplicate(true)
 	trial = trial.filter(func(c): return c.tick!=tick.to_int())
-	trial.append({"tick":tick.to_int(),"bpm":bpm.to_float()})
+	trial.append({"tick":tick.to_int(),"bpm":bpm.to_float(),"offset_ms":offset.to_float()})
 	trial.sort_custom(func(a,b): return a.tick<b.tick)
-	if not Tempo.valid(trial): return fail("Up to 63 BPM changes are supported.")
+	if not Tempo.valid(trial,staged_bpm.to_float()): return fail("Check the base BPM, reversed time or more than 63 changes.")
+	var map := Tempo.new(staged_bpm.to_float(),_offset(),trial)
+	if map.seconds(tick.to_int())>=_length(): return fail("The section begins outside the song.")
 	staged_changes = trial
 	_refresh_changes()
 
@@ -1492,6 +1645,9 @@ func _seek_issue():
 	if _apply_studio(): seek(time)
 
 func _apply_studio() -> bool:
+	if not Tempo.valid(staged_changes,clampf(staged_bpm.to_float(),1,999)):
+		fail("Section offsets would reverse time.")
+		return false
 	var updated := {}
 	for i in META.size():
 		var value: String = sheet.get_node(FIELDS[i]).text.strip_edges()
@@ -1503,9 +1659,11 @@ func _apply_studio() -> bool:
 			updated.preview_ms = value.to_int()
 		else: updated[META[i]] = value
 	if staged_changes.size(): updated.bpm_changes = staged_changes.duplicate(true)
-	if metadata!=updated:
-		undo_stack.append({"metadata":true,"before":metadata,"after":updated})
+	if metadata!=updated or staged_bpm!=$Bpm.text:
+		undo_stack.append({"metadata":true,"before":metadata,"after":updated,"base":$Bpm.text,"next_base":staged_bpm})
 		redo_stack.clear()
+		$Bpm.text = staged_bpm
+		_sync_fields()
 		metadata = updated
 		_changed("")
 	$StudioPanel.hide()

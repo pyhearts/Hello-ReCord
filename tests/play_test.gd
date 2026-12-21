@@ -13,6 +13,23 @@ func check(ok: bool, message: String):
 func _initialize():
 	_run.call_deferred()
 
+func check_fx_edges(game):
+	var bars: Array[Rect2] = []
+	for lane in 6:
+		var note := {"lane":lane,"time":1.0,"end":2.0}
+		game.spawn(note)
+		var rect: Rect2 = note.bar.get_rect()
+		bars.append(rect)
+		var hold_x: float = rect.position.x + note.body.get_rect().get_center().x
+		check(hold_x + game.note_area.position.x == game.key_nodes[lane].get_rect().get_center().x,"Hold stays centered")
+	for side in 2:
+		var fx := bars[4+side]
+		check(fx.position.x < bars[side*2].position.x and fx.end.x > bars[side*2+1].end.x,"FX visible beyond both regular notes")
+		check(fx.position.x >= 0 and fx.end.x <= game.note_area.size.x,"Unclipped FX edges")
+	check(bars[4].end.x < bars[5].position.x,"Separate left and right FX")
+	for note in game.active: game.recycle(note)
+	game.active.clear()
+
 func _run():
 	var records := ConfigFile.new()
 	for n in 13:
@@ -35,6 +52,7 @@ func _run():
 	game.settings.offset.value = 0
 	game.settings.visual.value = 0
 	game._apply_settings()
+	check_fx_edges(game)
 	game.prefs_dirty = false
 	var idx := -1
 	for i in game.catalog.size():
@@ -81,6 +99,8 @@ func _run():
 		print("Demo ",level," ",game.counts," score ",game.score()," pooled bars ",game.note_area.get_child_count())
 		check(game.state==game.RESULT and game.score()==1000000 and game.counts[0]==Store.count(entry.chart,level),"All demo notes resolved")
 		check(game.note_area.get_child_count()<90,"Reusing note nodes")
+		for bar in game.note_area.get_children():
+			check(bar.size.y==29.0,"Regular and FX notes share the same height")
 		check(game.config.encode_to_text()==old_config,"Auto never changes records")
 		game._inspect()
 		check(game.get_node("PauseMenu/Card/Detail").visible,"Result detail")

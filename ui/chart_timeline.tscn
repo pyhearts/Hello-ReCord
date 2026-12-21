@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://ui/note.tscn" id="note"]
 [ext_resource type="PackedScene" path="res://ui/hold_body.tscn" id="hold"]
 [ext_resource type="Shader" path="res://ui/waveform.gdshader" id="wave"]
+[ext_resource type="Script" path="res://ui/pitch_roll.gd" id="pitch"]
 
 [sub_resource type="ShaderMaterial" id="envelope"]
 resource_local_to_scene = true
@@ -281,6 +282,14 @@ offset_left = 150
 offset_right = 530
 offset_bottom = 504
 mouse_filter = 2
+
+[node name="PitchRoll" type="Control" parent="Window"]
+visible = false
+offset_left = 149
+offset_right = 531
+offset_bottom = 504
+mouse_filter = 2
+script = ExtResource("pitch")
 
 [node name="Grid" type="Control" parent="Window"]
 offset_left = 0

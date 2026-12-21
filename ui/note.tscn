@@ -1,13 +1,22 @@
 [gd_scene format=3]
 
+[ext_resource type="Shader" path="res://ui/note_corners.gdshader" id="corners"]
+
+[sub_resource type="ShaderMaterial" id="rounded"]
+shader = ExtResource("corners")
+
 [node name="Note" type="ColorRect"]
+material = SubResource("rounded")
 offset_right = 90.0
-offset_bottom = 17.0
+offset_bottom = 29.0
 mouse_filter = 2
 color = Color(0.941, 0.918, 0.824, 1)
 
 [node name="Highlight" type="ColorRect" parent="."]
 anchor_right = 1.0
-offset_bottom = 3.0
+offset_left = 3.0
+offset_top = 2.0
+offset_right = -3.0
+offset_bottom = 4.0
 mouse_filter = 2
 color = Color(1, 1, 1, 0.75)

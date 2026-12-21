@@ -38,7 +38,11 @@ func _run():
 	var frozen: float = game.clock
 	await create_timer(0.25).timeout
 	check(game.clock==frozen,"Pause freezes audio clock")
-	game.resume_game()
+	game.begin_resume()
+	await create_timer(1.0).timeout
+	check(game.state==game.COUNTDOWN and game.music.stream_paused and game.clock==frozen,"Count-in keeps music and judgement frozen")
+	await create_timer(2.35).timeout
+	check(game.state==game.PLAY and not game.music.stream_paused and game.clock>frozen and game.clock<frozen+1.0,"Continue audio at the paused position")
 	await create_timer(6.2).timeout
 	check(game.state==game.RESULT and game.score()==1000000,"Real-time autoplay reached results")
 	check(game.timing.history.size()==5,"Custom history size")

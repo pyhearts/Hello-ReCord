@@ -1503,8 +1503,7 @@ color = Color(0.8157, 0.9804, 0.4471, 0.2)
 [node name="Notes" type="Control" parent="Game/Highway" unique_id=1279058887]
 clip_contents = true
 anchors_preset = 0
-offset_left = 4.0
-offset_right = 388.0
+offset_right = 392.0
 offset_bottom = 566.0
 mouse_filter = 2
 
@@ -1803,15 +1802,16 @@ offset_bottom = 331.0
 [node name="Countdown" type="Label" parent="Game" unique_id=911083304]
 visible = false
 layout_mode = 0
-offset_left = 430.0
-offset_top = 214.0
-offset_right = 850.0
-offset_bottom = 404.0
+offset_left = 846.0
+offset_top = 254.0
+offset_right = 946.0
+offset_bottom = 364.0
+mouse_filter = 2
 theme_override_colors/font_color = Color(0.816, 0.98, 0.447, 1)
 theme_override_colors/font_outline_color = Color(0.04, 0.08, 0.09, 0.95)
-theme_override_constants/outline_size = 15
+theme_override_constants/outline_size = 6
 theme_override_fonts/font = SubResource("bold")
-theme_override_font_sizes/font_size = 100
+theme_override_font_sizes/font_size = 72
 text = "3"
 horizontal_alignment = 1
 vertical_alignment = 1
