@@ -78,6 +78,7 @@ var level_fade: Tween
 var spectrum: AudioEffectSpectrumAnalyzerInstance
 var bars := PackedFloat32Array([0.0, 0.0, 0.0, 0.0])
 var lead_in := 0.0
+var lead_extra_scroll := 0.0
 @onready var song_window: Control = $Menu/Library/SongWindow
 @onready var rows := song_window.get_children()
 @onready var row_spacing: float = rows[1].position.y - rows[0].position.y
@@ -682,7 +683,6 @@ func start():
 	$Game/Left/Info.text = ("TEST  /  " if testing else "") + _difficulty_name()
 	for i in [4,5]:
 		board.get_node("Key"+str(i)).modulate.a = 1.0 if has_fx else 0.28
-	$Game/Left/BPM.text = "%s BPM     /     %.1f×" % [String.num(data.bpm,4),run.speed]
 	for old in active + missed_bars: recycle(old)
 	notes.clear()
 	active.clear()
@@ -696,6 +696,8 @@ func start():
 	run_first = test_start if testing else practice_from if practice else 0.0
 	run_last = test_end if testing else practice_to if practice else music.stream.get_length()
 	chart_end = 0.0
+	var adjust := run.offset/1000.0
+	var visual_delay := run.visual/1000.0
 	for tick in pattern:
 		for lane in pattern[tick]:
 			var key := Vector2i(tick,lane)
@@ -703,8 +705,12 @@ func start():
 			var original := tempo.seconds(tick) + shift
 			if original < run_first-0.000001 or original >= run_last-0.000001: continue
 			var tail := minf(run_last,tempo.seconds(tails.get(key,tick)) + shift)
-			var adjust := run.offset/1000.0
-			notes.append({"index":notes.size(),"raw":original,"time":original+adjust,"lane":run.layout[lane],"end":tail+adjust,"tick":tick})
+			var head_scroll := tempo.scroll_at(original)
+			var enter := tempo.time_at_scroll(head_scroll - 1.55/run.speed) + visual_delay
+			# Fast sections can cross the whole lane in less than the input window.
+			notes.append({"index":notes.size(),"raw":original,"time":original+adjust,"lane":run.layout[lane],
+				"end":tail+adjust,"tick":tick,"scroll_head":head_scroll,"scroll_tail":tempo.scroll_at(tail),
+				"spawn_at":minf(enter,original+adjust-HIT_WINDOW-0.05)})
 			chart_end = maxf(chart_end,tail)
 	if not shifts.is_empty():
 		notes.sort_custom(func(a,b): return a.time < b.time if a.time != b.time else a.index < b.index)
@@ -741,8 +747,14 @@ func start():
 	if not auto and not replaying: input_time.reset()
 	else: input_time.enabled = false
 	var first := run_first
-	lead_in = maxf(0.0,maxf(1.5,NOTE_TRAVEL_SECONDS/run.speed) + first - minf(notes[0].time,notes[0].raw + run.visual/1000.0))
+	var first_visible := tempo.time_at_scroll(notes[0].scroll_head - NOTE_TRAVEL_SECONDS/run.speed) + visual_delay
+	var prepare := minf(notes[0].time,notes[0].raw + visual_delay) - 1.5
+	lead_in = clampf(first - minf(prepare,first_visible),0.0,RESUME_SECONDS)
 	clock = first - maxf(lead_in, play_delay)
+	# Mid-song practice can start in a very slow section. Keep the first
+	# note above the highway without requiring a long silent wait.
+	lead_extra_scroll = maxf(0.0,tempo.scroll_at(clock - visual_delay) + NOTE_TRAVEL_SECONDS/run.speed - notes[0].scroll_head)
+	_update_tempo_display()
 	clock_tick_us = Time.get_ticks_usec()
 	display_score = 0
 	counts.fill(0)
@@ -950,20 +962,33 @@ func release_hold(lane: int, now: float):
 		judge(note, note.grade if complete else 4, note.offset,now)
 		return
 
-func position_note(note, approach_seconds := 0.0):
-	var visual_clock := clock + (run.offset-run.visual)/1000.0
-	var head: float = visual_clock if note.has("grade") else note.time
+func _update_tempo_display():
+	var current := song_tempo.segment_at(clock - run.visual/1000.0)
+	if current == segment: return
+	segment = current
+	var effective := run.speed * song_tempo.scroll_rate(segment)
+	$Game/Left/BPM.text = "%s BPM     /     %s×" % [String.num(song_tempo.bpms[segment],4),String.num(effective,2)]
+
+func _current_scroll() -> float:
+	var distance := song_tempo.scroll_at(clock - run.visual/1000.0)
+	if lead_in > 0 and lead_extra_scroll > 0:
+		distance -= lead_extra_scroll * pow(lead_in/RESUME_SECONDS,2)
+	return distance
+
+func position_note(note, scroll_now := NAN, approach := 0.0):
+	var visual_clock := clock - run.visual/1000.0
+	if is_nan(scroll_now): scroll_now = _current_scroll()
+	var head: float = scroll_now if note.has("grade") else note.scroll_head
 	# During the count-in, move the whole note without lengthening an active hold.
-	var until_head: float = head - visual_clock + approach_seconds
-	var remaining: float = until_head * run.speed / NOTE_TRAVEL_SECONDS
+	var remaining: float = (head - scroll_now + approach) * run.speed / NOTE_TRAVEL_SECONDS
 	note.bar.position.y = travel_distance * (1.0 - remaining) - note.bar.size.y
 	# Fade late notes without changing their scroll speed.
 	if not note.has("grade") and not note.has("missed"):
-		var late := clampf(-until_head / HIT_WINDOW,0,1)
+		var late := clampf((visual_clock - note.raw - (resume_seconds if state == COUNTDOWN else 0.0)) / HIT_WINDOW,0,1)
 		note.bar.modulate.a = 1.0 - 0.65 * late
 	if note.has("body"):
 		if note.has("grade"): note.bar.modulate.a = 1.0
-		var height := maxf(0, (note.end - head) * travel_distance * run.speed / NOTE_TRAVEL_SECONDS)
+		var height := maxf(0, (note.scroll_tail - head) * travel_distance * run.speed / NOTE_TRAVEL_SECONDS)
 		note.body.size.y = height
 		note.body.position.y = note.bar.size.y - height
 
@@ -1000,10 +1025,8 @@ func _process(delta):
 		if (testing or practice) and clock >= run_last:
 			music.stop()
 			audio_done = true
-	var current_segment := maxi(0,song_tempo.times.bsearch(clock,false)-1)
-	if current_segment != segment:
-		segment = current_segment
-		$Game/Left/BPM.text = "%s BPM     /     %.1f×" % [String.num(song_tempo.bpms[segment],4),run.speed]
+	_update_tempo_display()
+	var scroll_now := _current_scroll()
 	var length := end_clock
 	var from := run_first
 	$Game/Right/Progress.size.x = 265*clampf((clock-from) / maxf(0.001,length-from),0,1)
@@ -1012,13 +1035,13 @@ func _process(delta):
 	$Game/Right/Score.text = number(roundi(display_score))
 	update_keys(delta)
 	if auto and not replaying: held.fill(false)
-	while cursor < notes.size() and notes[cursor].time-clock <= 1.55/run.speed + maxf(0,(run.offset-run.visual)/1000.0):
+	while cursor < notes.size() and notes[cursor].spawn_at <= clock:
 		spawn(notes[cursor])
 		cursor += 1
 	if replaying: _play_events()
 	for note in active.duplicate():
 		if replaying:
-			position_note(note)
+			position_note(note,scroll_now)
 			continue
 		if auto and clock >= note.time:
 			held[note.lane] = true
@@ -1028,7 +1051,7 @@ func _process(delta):
 					continue
 				_begin_hold(note,0,0.0)
 			if clock >= note.end: judge(note,0,0.0)
-			else: position_note(note)
+			else: position_note(note,scroll_now)
 			continue
 		if note.has("grade"):
 			if not held[note.lane] and clock >= minf(note.end,note.get("resume_until", -INF)):
@@ -1036,14 +1059,14 @@ func _process(delta):
 			elif clock >= note.end:
 				judge(note, note.grade if Rules.release_ok(note,clock) else 4, note.offset)
 			else:
-				position_note(note)
+				position_note(note,scroll_now)
 		elif clock - note.time > HIT_WINDOW and (not input_time.enabled or auto or previous_clock - note.time > HIT_WINDOW):
 			judge(note,4)
 		else:
-			position_note(note)
+			position_note(note,scroll_now)
 	for i in range(missed_bars.size()-1, -1, -1):
 		var note = missed_bars[i]
-		position_note(note)
+		position_note(note,scroll_now)
 		var top: float = note.bar.position.y
 		if note.has("body"): top += minf(0, note.body.position.y)
 		if top >= note_area.size.y or not music.playing:
@@ -1142,8 +1165,16 @@ func begin_resume():
 
 func _display_countdown():
 	$Game/Countdown.text = str(ceili(resume_seconds))
+	var now := clock - run.visual/1000.0
+	var scroll_now := _current_scroll()
+	var at_pause := song_tempo.scroll_at(now)
+	var approach := at_pause - song_tempo.scroll_at(now-resume_seconds)
+	# In very slow sections, ease in from above the screen and reach the
+	# chart's exact speed at the end of the three-second countdown.
+	var travel := at_pause - song_tempo.scroll_at(now-RESUME_SECONDS)
+	approach += maxf(0.0,NOTE_TRAVEL_SECONDS/run.speed-travel)*pow(resume_seconds/RESUME_SECONDS,2)
 	for note in active:
-		position_note(note, resume_seconds)
+		position_note(note,scroll_now,approach)
 
 func resume_game():
 	if state not in [PAUSE,COUNTDOWN]: return

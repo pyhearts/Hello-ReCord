@@ -5,6 +5,7 @@ var ticks := PackedInt64Array([0])
 var times := PackedFloat64Array()
 var steps := PackedFloat64Array()
 var bpms := PackedFloat64Array()
+var scroll_starts := PackedFloat64Array()
 var changes_count := 0
 
 func _init(bpm: float, start: float, changes: Array = []):
@@ -36,12 +37,34 @@ func _init(bpm: float, start: float, changes: Array = []):
 		steps.append(1.25 / float(change.bpm))
 		bpms.append(change.bpm)
 
+	# Distance in seconds of scrolling at the chart's initial BPM. Use the
+	# musical BPM, not the short timing bridges used to join section offsets.
+	scroll_starts.append(start)
+	for i in range(1,times.size()):
+		scroll_starts.append(scroll_starts[i-1] + (times[i]-times[i-1])*scroll_rate(i-1))
+
+func segment_at(time: float) -> int:
+	return maxi(0, times.bsearch(time,false) - 1)
+
+func scroll_rate(segment: int) -> float:
+	return bpms[segment] / bpms[0]
+
+func scroll_at(time: float) -> float:
+	if times.size()==1: return time
+	var i := segment_at(time)
+	return scroll_starts[i] + (time-times[i])*scroll_rate(i)
+
+func time_at_scroll(distance: float) -> float:
+	if times.size()==1: return distance
+	var i := maxi(0,scroll_starts.bsearch(distance,false)-1)
+	return times[i] + (distance-scroll_starts[i])/scroll_rate(i)
+
 func seconds(tick: float) -> float:
 	var i := maxi(0, ticks.bsearch(floori(tick),false) - 1)
 	return times[i] + (tick - ticks[i]) * steps[i]
 
 func tick_at(time: float) -> float:
-	var i := maxi(0, times.bsearch(time,false) - 1)
+	var i := segment_at(time)
 	return ticks[i] + (time - times[i]) / steps[i]
 
 static func valid(changes, bpm := 120.0) -> bool:

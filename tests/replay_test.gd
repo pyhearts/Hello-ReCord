@@ -59,6 +59,8 @@ func _run():
 	g.level=3
 	g.preferred_level=3
 	g.data={"title":"Replay test","bpm":120,"offset_ms":1000,"charts":["0","","","[0A]--1-32-B"],"holds":[[],[],[],[[0,4,60]]]}
+	# Accelerate and slow down across the FX hold, reaching the original tempo at its tail.
+	g.data.bpm_changes=[{"tick":12,"bpm":180},{"tick":36,"bpm":90},{"tick":60,"bpm":120}]
 	g.catalog[g.track].chart=g.data
 	g.catalog[g.track].erase("revisions")
 	var key: String=g.record_key()
@@ -137,6 +139,7 @@ func _run():
 	g.resume_game()
 	step(1.22)
 	check(g.held[4] and not g.held[order[0]],"Reproduce keyup")
+	check(g.get_node("Game/Left/BPM").text.contains("5.55×"),"Tempo changes use the recorded speed")
 	g.start()
 	g.music.stop()
 	g.audio_done=true

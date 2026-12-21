@@ -30,6 +30,89 @@ func check_fx_edges(game):
 	for note in game.active: game.recycle(note)
 	game.active.clear()
 
+func check_tempo_scroll(game):
+	var previous_speed: float = game.speed
+	game.level = 3
+	game.speed = 2.5
+	game.visual_ms = 20.0
+	game.offset_ms = 40.0
+	game.data = {"title":"Tempo scroll","bpm":120,"chart_version":2,
+		"bpm_changes":[{"tick":192,"bpm":180},{"tick":336,"bpm":60}],
+		"charts":[[],[],[],[[180,4,240,0],[216,1,216,0],[384,2,384,1000]]]}
+	game.start()
+	game.music.stop()
+	game.audio_done = true
+	game.lead_in = 0
+	var pixels: float = game.travel_distance * game.run.speed / game.NOTE_TRAVEL_SECONDS
+	var hold: Dictionary = game.notes[0]
+	var tap: Dictionary = game.notes[1]
+	var slow: Dictionary = game.notes[2]
+	# Sample both sides of the 2 s boundary using the visual calibration.
+	game.clock = 1.77
+	game._process(0.0)
+	check(hold.has("bar") and tap.has("bar"),"Notes appear before the speed change")
+	if not hold.has("bar") or not tap.has("bar"): return
+	var y: float = tap.bar.position.y
+	check(absf(hold.body.size.y-0.625*pixels)<0.01,"FX hold spans both tempos")
+	game.clock = 1.82
+	game._process(0.0)
+	check(absf(tap.bar.position.y-y-0.05*pixels)<0.01,"Initial scroll speed")
+	game.clock = hold.time
+	game.set_lane(4,true)
+	game.clock = 2.02
+	game._process(0.0)
+	check(absf(game.travel_distance-tap.bar.get_rect().end.y-0.25*pixels)<0.01,"Continuous position at tempo change")
+	check(game.get_node("Game/Left/BPM").text.contains("3.75×"),"Effective speed shown")
+	check(absf(hold.body.size.y-0.5*pixels)<0.01,"Remaining hold follows new speed")
+	y = tap.bar.position.y
+	game.clock = 2.07
+	game._process(0.0)
+	check(absf(tap.bar.position.y-y-0.075*pixels)<0.01,"180 BPM scrolls 1.5 times as fast")
+	game.pause_game()
+	game.begin_resume()
+	game._process(2.9)
+	check(absf(tap.bar.position.y-y+0.05*pixels)<0.01,"Countdown crosses tempo boundary continuously")
+	game._process(0.11)
+	game.set_lane(4,true)
+	game.clock = tap.raw+0.02
+	game._process(0.0)
+	check(absf(tap.bar.get_rect().end.y-game.travel_distance)<0.01,"Visual offset sets the line crossing")
+	game.clock = tap.time
+	game.set_lane(1,true)
+	game.clock = hold.end
+	game.set_lane(4,false)
+	check(game.counts==[2,0,0,0,0],"Judgements still use the audio clock")
+	game.clock = 3.02
+	game._process(0.0)
+	check(slow.has("bar"),"Slow section spawns more than one second ahead")
+	if slow.has("bar"):
+		y = slow.bar.position.y
+		game.clock = 3.12
+		game._process(0.0)
+		check(absf(slow.bar.position.y-y-0.05*pixels)<0.01,"60 BPM halves scroll speed")
+		game.clock = 4.021
+		game._process(0.0)
+		check(absf(slow.bar.get_rect().end.y-game.travel_distance)<0.01,"Fine shift survives slowdown")
+	game.offset_ms = 0.0
+	game.visual_ms = 0.0
+	game.practice = true
+	game.practice_from = 10.0
+	game.practice_to = 12.0
+	game.speed = 0.6
+	game.data = {"title":"Slow start","bpm":120,"chart_version":2,
+		"bpm_changes":[{"tick":192,"bpm":30}],"charts":[[],[],[],[[384,1,384,0]]]}
+	game.start()
+	game._process(0.0)
+	check(game.lead_in<=3.0 and game.notes[0].bar.get_rect().end.y<0.01,"Slow practice starts above the lane without a long wait")
+	game._process(1.5)
+	var before_pause: float = game.notes[0].bar.position.y
+	game.pause_game()
+	game.begin_resume()
+	game._process(3.0)
+	check(is_equal_approx(game.notes[0].bar.position.y,before_pause),"Resume preserves a slow section's lead-in")
+	game.practice = false
+	game.speed = previous_speed
+
 func _run():
 	var records := ConfigFile.new()
 	for n in 13:
@@ -41,6 +124,13 @@ func _run():
 	for tick in [-80,0,120,6143,6144,6237,7679,7680,12288]:
 		check(absf(map.tick_at(map.seconds(tick))-tick)<0.00001,"Tempo round trip %s" % tick)
 	check(not Tempo.valid([{"tick":30,"bpm":144},{"tick":10,"bpm":90}]),"Reject unordered BPM")
+	for boundary in map.times:
+		for delta in [-0.1,0.0,0.1]:
+			var t: float = boundary+delta
+			check(absf(map.time_at_scroll(map.scroll_at(t))-t)<0.000001,"Scroll distance round trip")
+	var offset_only := Tempo.new(230,0.3,[{"tick":4440,"bpm":230,"offset_ms":-20}])
+	var change := offset_only.seconds(4440)
+	check(absf(offset_only.scroll_at(change)-offset_only.scroll_at(change-0.03)-0.03)<0.000001,"Offset adjustment does not change speed")
 	check(Rules.prefer_earlier(0.04,0.02757),"Protect first PERFECT")
 	check(not Rules.prefer_earlier(0.06757,0.0),"Recover missed jack")
 	check(not Rules.release_ok({"time":1.0,"end":1.08333,"offset":0.065},1.066),"Reject one-ms hold")
@@ -113,6 +203,7 @@ func _run():
 	for frame in 110: game._process(0.1)
 	check(game.state==game.RESULT and game.config.encode_to_text()==old_config,"No practice record")
 	game.practice = false
+	check_tempo_scroll(game)
 	game.data = {"title":"Trial","bpm":222,"offset_ms":1000,"divisions":[8,8,8,16],"charts":["","","","[03]0"]}
 	game.level = 3
 	game.start()
