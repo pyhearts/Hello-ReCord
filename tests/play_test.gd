@@ -135,6 +135,15 @@ func _run():
 	check(not Rules.prefer_earlier(0.06757,0.0),"Recover missed jack")
 	check(not Rules.release_ok({"time":1.0,"end":1.08333,"offset":0.065},1.066),"Reject one-ms hold")
 	check(Rules.release_ok({"time":1.0,"end":1.08333,"offset":0.0},1.070),"Allow tail tolerance")
+	var long_hold := {"time":1.0,"end":2.0,"offset":0.0}
+	check(Rules.release_ok(long_hold,1.860),"Allow release 140 ms early")
+	check(not Rules.release_ok(long_hold,1.859),"Reject release 141 ms early")
+	var short_hold := {"time":1.0,"end":1.2,"offset":0.0}
+	check(Rules.release_ok(short_hold,1.100),"Allow release halfway through a short hold")
+	check(not Rules.release_ok(short_hold,1.099),"Reject release before halfway")
+	short_hold.offset = 0.050
+	check(not Rules.release_ok(short_hold,1.100),"Late press still requires minimum hold time")
+	check(Rules.release_ok(short_hold,1.105),"Accept 55 ms held after a late press")
 	var game = preload("res://main.tscn").instantiate()
 	root.add_child(game)
 	game.set_process(false)

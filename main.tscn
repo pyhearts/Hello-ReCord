@@ -223,6 +223,14 @@ mouse_filter = 2
 texture = ExtResource("vinyl")
 expand_mode = 1
 
+[node name="Shadow2" type="ColorRect" parent="Menu/Deck" unique_id=1326190179]
+layout_mode = 0
+offset_top = 237.0
+offset_right = 300.0
+offset_bottom = 300.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0.3333)
+
 [node name="Spine" type="ColorRect" parent="Menu/Deck" unique_id=1267665883]
 layout_mode = 0
 offset_left = 4.0
@@ -1806,7 +1814,6 @@ offset_left = 846.0
 offset_top = 254.0
 offset_right = 946.0
 offset_bottom = 364.0
-mouse_filter = 2
 theme_override_colors/font_color = Color(0.816, 0.98, 0.447, 1)
 theme_override_colors/font_outline_color = Color(0.04, 0.08, 0.09, 0.95)
 theme_override_constants/outline_size = 6
@@ -1950,7 +1957,7 @@ theme_override_font_sizes/font_size = 16
 horizontal_alignment = 2
 vertical_alignment = 1
 
-[node name="OutputName" type="Label" parent="Settings/Card"]
+[node name="OutputName" type="Label" parent="Settings/Card" unique_id=1973954268]
 layout_mode = 0
 offset_left = 32.0
 offset_top = 240.0
@@ -1960,7 +1967,7 @@ theme_override_font_sizes/font_size = 15
 text = "Audio sync"
 vertical_alignment = 1
 
-[node name="Output" type="HSlider" parent="Settings/Card"]
+[node name="Output" type="HSlider" parent="Settings/Card" unique_id=822232790]
 layout_mode = 0
 offset_left = 168.0
 offset_top = 240.0
@@ -1970,7 +1977,7 @@ min_value = -200.0
 max_value = 300.0
 step = 0.1
 
-[node name="OutputValue" type="Label" parent="Settings/Card"]
+[node name="OutputValue" type="Label" parent="Settings/Card" unique_id=2145488384]
 layout_mode = 0
 offset_left = 460.0
 offset_top = 240.0

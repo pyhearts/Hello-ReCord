@@ -19,7 +19,10 @@ static func prefer_earlier(distance: float, next_distance: float) -> bool:
 static func release_ok(note: Dictionary, now: float) -> bool:
 	var duration: float = note.end - note.time
 	var pressed: float = note.time + note.offset
-	return now + 0.000001 >= note.end - minf(0.070, duration * 0.25) and minf(now,note.end) - pressed + 0.000001 >= minf(0.055, duration * 0.5)
+	var release_window := minf(0.140, duration * 0.5)
+	var minimum_hold := minf(0.055, duration * 0.5)
+	return (now + 0.000001 >= note.end - release_window
+		and minf(now, note.end) - pressed + 0.000001 >= minimum_hold)
 
 static func order(mode: int) -> Array:
 	if mode == 1: return [3,2,1,0,5,4]

@@ -153,6 +153,10 @@ func _run():
 	e.get_node("WaveViews/Split").pressed.emit()
 	check(e.player.stream==audio and e.player.playing and not e.get_node("Solo").button_pressed,"Return to mix")
 	e.player.stop()
+	# A newly selected source can replace the player before the old WAV parts are cleared.
+	for stream in [AudioStreamMP3.new(), AudioStreamOggVorbis.new(), audio]:
+		e.player.stream = stream
+		check(e.original_audio() == stream, "Use selected source for " + stream.get_class())
 	e.seek(0.0)
 	test_edits(e)
 	e.dirty=false

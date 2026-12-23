@@ -256,7 +256,10 @@ func _toggle_solo(enabled: bool):
 	if playing: _start_player()
 
 func original_audio() -> AudioStream:
-	return source_stream if player.stream in parts else player.stream
+	var stream := player.stream
+	if stream is AudioStreamWAV and stream in parts:
+		return source_stream
+	return stream
 
 func _update_tools():
 	edit_keys = game_keys.duplicate() if use_game_keys else EDIT_KEYS.duplicate()
@@ -639,8 +642,8 @@ func _cover_controls():
 	$Cover.text = "Cover" if selected < 0 else "Change cover"
 
 func _sync_audio(auto_align := false):
-	if player.stream in parts: player.stream = source_stream
-	source_stream = player.stream
+	source_stream = original_audio()
+	if player.stream != source_stream: player.stream = source_stream
 	parts.clear()
 	$Solo.set_pressed_no_signal(false)
 	$Solo.disabled = true
