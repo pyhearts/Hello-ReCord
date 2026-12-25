@@ -1,5 +1,16 @@
 extends RefCounted
 
+const CLEAR_HP := 70
+# PERFECT+, PERFECT, GREAT, GOOD, MISS. Scale to the playable note count
+# so even a short chart can fill the gauge. Long charts keep a minimum step.
+const HP_WEIGHTS := [200, 160, 100, -300, -600]
+const HP_SCALE_LIMIT := 400
+enum { NONE, FAILED, CLEAR, FULL_COMBO, ALL_PERFECT, ALL_PERFECT_PLUS }
+var _hp_steps := PackedInt32Array()
+var _hp_tenths := 0
+var hp: float:
+	get: return _hp_tenths / 10.0
+
 var lane_points := [0,0,0,0,0,0]
 var lane_total := [0,0,0,0,0,0]
 var lane_miss := [0,0,0,0,0,0]
@@ -11,7 +22,13 @@ var worst_time := -1.0
 var worst_grade := -1
 var min_error := -1.0
 
+func _init(note_count: int):
+	var scale := clampi(note_count, 1, HP_SCALE_LIMIT)
+	for weight in HP_WEIGHTS:
+		_hp_steps.append(roundi(10.0 * weight / scale))
+
 func add(note: Dictionary, grade: int, points: int, ms: float):
+	_hp_tenths = clampi(_hp_tenths + _hp_steps[grade], 0, 1000)
 	var lane: int = note.lane
 	lane_total[lane] += 1
 	lane_points[lane] += points
@@ -39,10 +56,11 @@ func detail(hits: int, mean: float, names: Array) -> String:
 	if total: lines.append("FX    %.2f%%" % [float(lane_points[4]+lane_points[5])/total])
 	return "\n".join(lines)
 
-static func mark(counts: Array, acc: float) -> int:
-	if counts[4]: return 2 if acc >= 80 else 1
-	if counts[2] + counts[3]: return 3
-	return 4 if counts[1] else 5
+static func mark(counts: Array, final_hp: float) -> int:
+	if final_hp <= CLEAR_HP: return FAILED
+	if counts[4]: return CLEAR
+	if counts[2] + counts[3]: return FULL_COMBO
+	return ALL_PERFECT if counts[1] else ALL_PERFECT_PLUS
 
 const MARKS := ["PERSONAL BEST","PLAYED","CLEAR","FULL COMBO","ALL PERFECT","ALL PERFECT+"]
 

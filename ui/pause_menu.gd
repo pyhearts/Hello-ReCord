@@ -1,5 +1,7 @@
 extends Control
 
+const RunStats = preload("res://core/run_stats.gd")
+
 signal resume_requested
 signal restart_requested
 signal select_requested
@@ -15,14 +17,20 @@ func _ready() -> void:
 	restart_button.pressed.connect(restart_requested.emit)
 	select_button.pressed.connect(select_requested.emit)
 
-func present(is_result: bool, cover: Texture2D, song: String, info: String,
-		points: int, peak: int, counts: Array, new_record := false) -> void:
+func present(mark: int, cover: Texture2D, song: String, info: String,
+		points: int, peak: int, counts: Array, hp: float, new_record := false) -> void:
 	$Card/Cover.texture = cover
 	$Card/Song.text = song
 	$Card/Info.text = info
-	$Card/Header.text = "PAUSED    /    CURRENT SCORE"
+	var is_result := mark != RunStats.NONE
+	var status := "PAUSED"
+	var failed := mark == RunStats.FAILED
 	if is_result:
-		$Card/Header.text = "PLAY RESULT     /     NEW RECORD" if new_record else "PLAY RESULT"
+		status = "FAILED" if failed else "CLEAR"
+	$Card/Header.text = "%s    /    HP %.1f" % [status, hp]
+	if new_record: $Card/Header.text += "    /    NEW RECORD"
+	$Card/Line.color = Color("ff9383") if failed else Color("d0fa72")
+	$Card/Header.add_theme_color_override("font_color", $Card/Line.color)
 	$Card/Value0.text = str(peak)
 	for i in counts.size():
 		$Card.get_node("Value" + str(i+1)).text = str(counts[i])
@@ -54,14 +62,13 @@ func _display_points(points: int) -> void:
 	var digits := "%07d" % points
 	$Card/Points.text = digits.left(1) + "," + digits.substr(1, 3) + "," + digits.right(3)
 
-func stats(accuracy: float, fast: int, slow: int, mean: float, diff: int, scores: PackedInt32Array, bins: PackedInt32Array, final: bool, misses: int):
+func stats(accuracy: float, fast: int, slow: int, mean: float, diff: int, scores: PackedInt32Array, bins: PackedInt32Array, mark: int):
+	var final := mark != RunStats.NONE
 	var rank := "S+" if accuracy >= 99.5 else "S" if accuracy >= 98 else "A" if accuracy >= 95 else "B" if accuracy >= 90 else "C" if accuracy >= 80 else "D"
 	$Card/Rank.text = rank if final else ""
 	$Card/Delta.text = "PERSONAL BEST    %+d" % diff if final else ""
-	var clear := ""
-	if final and misses == 0:
-		clear = "ALL PERFECT+" if accuracy == 100.0 else "ALL PERFECT" if int($Card/Value3.text)+int($Card/Value4.text)==0 else "FULL COMBO"
-	$Card/ResultStats.text = "ACCURACY   %.2f%%      %s" % [accuracy,clear]
+	var achievement: String = RunStats.MARKS[mark] if mark >= RunStats.FULL_COMBO else ""
+	$Card/ResultStats.text = "ACCURACY   %.2f%%      %s" % [accuracy,achievement]
 	$Card/TimingStats.text = "FAST  %d     SLOW  %d     AVG  %+.1f ms" % [fast,slow,mean]
 	for i in bins.size():
 		var bar := $Card/Trend.get_child(i) as ColorRect

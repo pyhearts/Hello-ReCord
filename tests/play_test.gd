@@ -2,6 +2,7 @@ extends SceneTree
 
 const Store = preload("res://song_store.gd")
 const Rules = preload("res://core/judgement.gd")
+const RunStats = preload("res://core/run_stats.gd")
 const Tempo = preload("res://core/tempo_map.gd")
 var failures := 0
 
@@ -12,6 +13,45 @@ func check(ok: bool, message: String):
 
 func _initialize():
 	_run.call_deferred()
+
+func check_health():
+	var stats := RunStats.new(100)
+	var note := {"lane": 0, "time": 1.0, "end": 1.0, "raw": 1.0}
+	for grade in [4, 3]:
+		stats.add(note,grade,Rules.WEIGHTS[grade],0)
+		check(stats.hp == 0, "HP cannot drop below zero")
+	for grade in [0, 1, 2, 3, 4]:
+		var before := stats.hp
+		stats.add(note,grade,Rules.WEIGHTS[grade],0)
+		check(stats.hp > before if grade < 3 else stats.hp < before, "HP direction for grade %d" % grade)
+	stats = RunStats.new(100)
+	for i in 90: stats.add(note,0,100,0)
+	check(stats.hp == 100, "HP capped at 100")
+	for i in 10: stats.add(note,3,40,120)
+	check(stats.hp == 70 and RunStats.mark([90,0,0,10,0],stats.hp) == RunStats.FAILED,
+		"Ending at exactly 70 fails even without a miss or after reaching 100")
+	check(RunStats.mark([90,0,0,9,1],70.1) == RunStats.CLEAR,"Above 70 clears despite a miss")
+	for count in [1,21,352,2000]:
+		stats = RunStats.new(count)
+		for i in count: stats.add(note,2,70,70)
+		check(stats.hp > RunStats.CLEAR_HP, "All GREAT can clear %d notes" % count)
+
+func check_gauge(gauge):
+	var marker = gauge.get_node("Threshold")
+	gauge.display(70.0)
+	check(marker.get_node("Arrow").visible and not marker.get_node("Check").visible, "Exactly 70 still needs a hit")
+	gauge.display(70.1)
+	check(marker.get_node("Check").visible and not marker.get_node("Arrow").visible, "First passing tenth lights the check")
+	gauge.display(65.0)
+	check(marker.get_node("Arrow").visible and is_equal_approx(gauge.strip.get_shader_parameter("level"),0.65),
+		"Damage updates the live bar and marker immediately")
+	check(gauge.strip.get_shader_parameter("trail") > 0.65, "Lost health briefly remains visible")
+	gauge._process(0.3)
+	check(not gauge.is_processing() and is_equal_approx(gauge.strip.get_shader_parameter("trail"),0.65), "Damage trail expires")
+	gauge.display(100.0)
+	gauge.display(80.0)
+	gauge.reset()
+	check(not gauge.is_processing() and gauge.strip.get_shader_parameter("trail") == 0.0, "Restart clears damage")
 
 func check_fx_edges(game):
 	var bars: Array[Rect2] = []
@@ -59,6 +99,7 @@ func check_tempo_scroll(game):
 	check(absf(tap.bar.position.y-y-0.05*pixels)<0.01,"Initial scroll speed")
 	game.clock = hold.time
 	game.set_lane(4,true)
+	check(game.stats.hp == 0, "Hold press does not award HP before release")
 	game.clock = 2.02
 	game._process(0.0)
 	check(absf(game.travel_distance-tap.bar.get_rect().end.y-0.25*pixels)<0.01,"Continuous position at tempo change")
@@ -81,6 +122,7 @@ func check_tempo_scroll(game):
 	game.set_lane(1,true)
 	game.clock = hold.end
 	game.set_lane(4,false)
+	check(game.stats.hp == 100, "FX hold completion awards HP")
 	check(game.counts==[2,0,0,0,0],"Judgements still use the audio clock")
 	game.clock = 3.02
 	game._process(0.0)
@@ -114,10 +156,11 @@ func check_tempo_scroll(game):
 	game.speed = previous_speed
 
 func _run():
+	check_health()
 	var records := ConfigFile.new()
 	for n in 13:
-		var result := preload("res://core/run_stats.gd").mark([1,1,1,0,0],88.0)
-		preload("res://core/run_stats.gd").record(records,"A",result,82.0+n,n)
+		var result := RunStats.mark([1,1,1,0,0],88.0)
+		RunStats.record(records,"A",result,82.0+n,n)
 	check(records.get_value("recent","A").size()==10 and records.get_value("plays","A")==13,"Ranked history cap")
 	check(records.get_value("combo","A")==12 and records.get_value("marks","A")==3,"Best combo and FC")
 	var map := Tempo.new(144,1.5,[{"tick":6144,"bpm":120},{"tick":7680,"bpm":156}])
@@ -151,6 +194,7 @@ func _run():
 	game.settings.offset.value = 0
 	game.settings.visual.value = 0
 	game._apply_settings()
+	check_gauge(game.health)
 	check_fx_edges(game)
 	game.prefs_dirty = false
 	var idx := -1
@@ -187,6 +231,7 @@ func _run():
 	for level in 4:
 		game.level = level
 		game.start()
+		check(game.stats.hp == 0 and game.health.strip.get_shader_parameter("level") == 0.0, "Restart empties HP gauge")
 		game.music.stop()
 		game.lead_in = 0
 		game.audio_done = true
@@ -197,9 +242,10 @@ func _run():
 			if game.state == game.RESULT: break
 		print("Demo ",level," ",game.counts," score ",game.score()," pooled bars ",game.note_area.get_child_count())
 		check(game.state==game.RESULT and game.score()==1000000 and game.counts[0]==Store.count(entry.chart,level),"All demo notes resolved")
+		check(game.stats.hp == 100 and game.get_node("PauseMenu/Card/Header").text.begins_with("CLEAR"),"Perfect run clears")
 		check(game.note_area.get_child_count()<90,"Reusing note nodes")
 		for bar in game.note_area.get_children():
-			check(bar.size.y==29.0,"Regular and FX notes share the same height")
+			check(is_equal_approx(bar.size.y,29.0),"Regular and FX notes share the same height")
 		check(game.config.encode_to_text()==old_config,"Auto never changes records")
 		game._inspect()
 		check(game.get_node("PauseMenu/Card/Detail").visible,"Result detail")
@@ -211,6 +257,7 @@ func _run():
 	game.audio_done = true
 	for frame in 110: game._process(0.1)
 	check(game.state==game.RESULT and game.config.encode_to_text()==old_config,"No practice record")
+	check(game.stats.hp == 0 and game.get_node("PauseMenu/Card/Header").text.begins_with("FAILED"),"Zero HP fails at the end")
 	game.practice = false
 	check_tempo_scroll(game)
 	game.data = {"title":"Trial","bpm":222,"offset_ms":1000,"divisions":[8,8,8,16],"charts":["","","","[03]0"]}

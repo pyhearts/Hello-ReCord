@@ -1,0 +1,86 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/health_gauge.gd" id="gauge"]
+[ext_resource type="Shader" path="res://ui/health_gauge.gdshader" id="led"]
+
+[sub_resource type="ShaderMaterial" id="strip"]
+resource_local_to_scene = true
+shader = ExtResource("led")
+
+[node name="Health" type="Control"]
+offset_right = 64.0
+offset_bottom = 640.0
+mouse_filter = 2
+script = ExtResource("gauge")
+
+[node name="Rim" type="Polygon2D" parent="."]
+color = Color(0.4039, 0.4941, 0.4314, 1)
+polygon = PackedVector2Array(0, 0, 19, 0, 34, 15, 34, 609, 19, 624, 12, 624, 0, 636)
+antialiased = true
+
+[node name="Housing" type="Polygon2D" parent="."]
+color = Color(0.0863, 0.1412, 0.1451, 1)
+polygon = PackedVector2Array(0, 2, 18, 2, 32, 16, 32, 608, 18, 622, 11, 622, 0, 633)
+antialiased = true
+
+[node name="Recess" type="Polygon2D" parent="."]
+color = Color(0.0275, 0.0549, 0.0706, 1)
+polygon = PackedVector2Array(3, 26, 29, 26, 29, 584, 3, 584)
+
+[node name="Top" type="Polygon2D" parent="."]
+color = Color(0.6824, 0.7529, 0.5765, 1)
+polygon = PackedVector2Array(5, 10, 10, 10, 7, 20, 2, 20)
+antialiased = true
+
+[node name="Top2" type="Polygon2D" parent="."]
+color = Color(0.4549, 0.5569, 0.4745, 1)
+polygon = PackedVector2Array(13, 10, 18, 10, 15, 20, 10, 20)
+antialiased = true
+
+[node name="Top3" type="Polygon2D" parent="."]
+color = Color(0.2941, 0.3961, 0.3608, 1)
+polygon = PackedVector2Array(21, 10, 25, 14, 23, 20, 18, 20)
+antialiased = true
+
+[node name="Strip" type="ColorRect" parent="."]
+material = SubResource("strip")
+offset_left = 4.0
+offset_top = 30.0
+offset_right = 28.0
+offset_bottom = 580.0
+mouse_filter = 2
+
+[node name="Threshold" type="Node2D" parent="."]
+position = Vector2(0, 195)
+
+[node name="Socket" type="Polygon2D" parent="Threshold"]
+color = Color(0.0431, 0.0706, 0.0824, 1)
+polygon = PackedVector2Array(2, -3, 26, -3, 40, -17, 53, -17, 62, -8, 62, 8, 53, 17, 40, 17, 26, 3, 2, 3)
+antialiased = true
+
+[node name="Badge" type="Polygon2D" parent="Threshold"]
+color = Color(0.2745, 0.349, 0.3098, 1)
+polygon = PackedVector2Array(28, 0, 42, -14, 52, -14, 59, -7, 59, 7, 52, 14, 42, 14)
+antialiased = true
+
+[node name="Line" type="Polygon2D" parent="Threshold"]
+color = Color(0.9882, 1, 0.9412, 1)
+polygon = PackedVector2Array(2, -1, 25, -1, 32, -6, 32, 6, 25, 1, 2, 1)
+antialiased = true
+
+[node name="Arrow" type="Polygon2D" parent="Threshold"]
+color = Color(0.9294, 1, 0.8235, 1)
+polygon = PackedVector2Array(39, 2, 47, -6, 55, 2, 55, 7, 47, -1, 39, 7)
+antialiased = true
+
+[node name="Check" type="Polygon2D" parent="Threshold"]
+visible = false
+color = Color(0.0784, 0.1255, 0.1216, 1)
+polygon = PackedVector2Array(38, 0, 41, -3, 45, 1, 53, -7, 56, -4, 45, 7)
+antialiased = true
+
+[node name="Heart" type="Polygon2D" parent="."]
+position = Vector2(16, 602)
+color = Color(1, 0.5804, 0.4627, 1)
+polygon = PackedVector2Array(-10, -5, -7, -8, -3, -8, 0, -5, 3, -8, 7, -8, 10, -5, 10, -1, 0, 9, -10, -1)
+antialiased = true

@@ -12,7 +12,7 @@ var run := Replay.new()
 var replaying := false
 var preferred_level := 3
 @onready var scoreboard = $Menu/ChartInfo/Scoreboard
-var stats := RunStats.new()
+var stats: RunStats
 var visual_ms := 0.0
 var auto := false
 var lane_mode := 0
@@ -140,6 +140,7 @@ var tint := Store.DEFAULT_TINT
 @onready var strike_y: float = $Game/Highway/Line.get_rect().get_center().y
 @onready var travel_distance: float = strike_y - note_area.position.y
 @onready var timing = $Game/Highway/TimingIndicator
+@onready var health = $Game/Health
 @onready var stage: ShaderMaterial = $Background.material
 
 func _ready():
@@ -656,7 +657,6 @@ func start():
 	if (not testing and catalog.is_empty()) or not music.stream or Store.count(data,level)==0: return
 	state = PLAY
 	audio_done = false
-	stats = RunStats.new()
 	chord.clear()
 	effects.reset()
 	$PauseMenu/Card/Detail.hide()
@@ -730,6 +730,7 @@ func start():
 		menu()
 		scoreboard.get_node("Hint").text="Incompatible replay"
 		return
+	stats = RunStats.new(notes.size())
 	previous_best = 0 if testing else config.get_value("scores",record_key(),0)
 	fast = 0
 	slow = 0
@@ -763,6 +764,7 @@ func start():
 	if feedback: feedback.kill()
 	board.get_node("Feedback").modulate.a = 0
 	timing.clear()
+	health.reset()
 	update_score()
 	music.stop()
 	music.stream_paused = false
@@ -781,6 +783,7 @@ func accuracy():
 	return float(points)/total if total else 100.0
 
 func update_score():
+	health.display(stats.hp)
 	$Game/Right/Peak.text = str(peak)
 	$Game/Right/Accuracy.text = "%.2f%%" % accuracy()
 	for i in 5:
@@ -1078,12 +1081,12 @@ func _process(delta):
 		if testing: _return_to_editor()
 		else: finish()
 
-func show_panel(new_record := false):
-	$PauseMenu.present(state == RESULT, $Game/Left/Cover.texture, data.title,
-			_difficulty_name() + "    /    %s BPM" % String.num(data.bpm,4), score(), peak, counts, new_record)
+func show_panel(mark := RunStats.NONE, new_record := false):
+	$PauseMenu.present(mark, $Game/Left/Cover.texture, data.title,
+			_difficulty_name() + "    /    %s BPM" % String.num(data.bpm,4), score(), peak, counts, stats.hp, new_record)
 	var hits: int = cursor - active.size() - counts[4]
 	$PauseMenu.stats(accuracy(),fast,slow,error_sum / maxi(1,hits),score()-previous_best,
-			score_bins,count_bins,state == RESULT,counts[4])
+			score_bins,count_bins,mark)
 
 func finish():
 	state = RESULT
@@ -1092,14 +1095,15 @@ func finish():
 	if not auto and not replaying:
 		settings.offset.tooltip_text = "Last section  /  GameInput: %d    Godot: %d" % [input_time.matched,input_time.fallback]
 	var saved := true
+	var mark := RunStats.mark(counts,stats.hp)
 	var new_record: bool = ranked and score() > previous_best
 	if ranked:
 		saved = run.save_run(config,record_key(),score(),peak)
 		scoreboard.page=0
 		if new_record: config.set_value("scores",record_key(),score())
-		RunStats.record(config,record_key(),RunStats.mark(counts,accuracy()),accuracy(),peak)
+		RunStats.record(config,record_key(),mark,accuracy(),peak)
 		_save_preferences()
-	show_panel(new_record)
+	show_panel(mark,new_record)
 	if replaying:
 		$PauseMenu/Card/Delta.text = "REPLAY   /   UNRANKED"
 		$PauseMenu/Card/Practice.hide()

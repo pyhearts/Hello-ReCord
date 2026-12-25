@@ -4,6 +4,7 @@
 [ext_resource type="PackedScene" path="res://ui/chart_editor.tscn" id="editor"]
 [ext_resource type="Script" uid="uid://c3m3rp65e4l1i" path="res://ui/play_effects.gd" id="effects"]
 [ext_resource type="PackedScene" path="res://ui/gear_base.tscn" id="gear_base"]
+[ext_resource type="PackedScene" path="res://ui/health_gauge.tscn" id="health"]
 [ext_resource type="Script" uid="uid://3uxrj8vg31i2" path="res://main.gd" id="main"]
 [ext_resource type="PackedScene" path="res://ui/pause_menu.tscn" id="pause_menu"]
 [ext_resource type="PackedScene" path="res://ui/song_row.tscn" id="row"]
@@ -1793,12 +1794,19 @@ offset_top = 290.0
 offset_right = 150.0
 offset_bottom = 331.0
 
+[node name="Health" parent="Game" instance=ExtResource("health")]
+offset_left = 836.0
+offset_top = 138.36
+offset_right = 900.0
+offset_bottom = 778.36
+scale = Vector2(0.65454545, 0.65454545)
+
 [node name="Countdown" type="Label" parent="Game" unique_id=911083304]
 visible = false
 layout_mode = 0
-offset_left = 846.0
+offset_left = 882.0
 offset_top = 254.0
-offset_right = 946.0
+offset_right = 954.0
 offset_bottom = 364.0
 theme_override_colors/font_color = Color(0.816, 0.98, 0.447, 1)
 theme_override_colors/font_outline_color = Color(0.04, 0.08, 0.09, 0.95)

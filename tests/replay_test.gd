@@ -96,6 +96,8 @@ func _run():
 	var counts: Array=g.counts.duplicate()
 	var expected: int=g.score()
 	var combo: int=g.peak
+	var hp: float=g.stats.hp
+	check(g.config.get_value("marks",key)==g.RunStats.mark(counts,hp),"Ranked badge uses final HP")
 	check(counts[4]==1 and counts[0]>=3 and combo==3,"Mixed grades, combo and hold")
 	var disk := ConfigFile.new()
 	check(disk.load("user://records.cfg")==OK,"Load saved scores")
@@ -148,6 +150,7 @@ func _run():
 		g._process(0.173)
 		if g.state==g.RESULT: break
 	check(g.state==g.RESULT and g.score()==expected and g.counts==counts and g.peak==combo,"Exact results at a different frame rate")
+	check(g.stats.hp == hp,"Replay reproduces final HP")
 	check(g.config.get_value("plays",key)==1 and Replay.rows(g.config,key).size()==2,"Replay is unranked")
 	g.menu()
 	g._stop_analysis()
