@@ -4,6 +4,7 @@ signal playtest(snapshot: Dictionary, difficulty: int, first: float, last: float
 signal closed(id: String, level: int)
 
 const Tempo = preload("res://core/tempo_map.gd")
+const KeyNames = preload("res://ui/key_names.gd")
 var tempo := Tempo.new(120,0)
 var metadata := {}
 var staged_changes := []
@@ -268,19 +269,29 @@ func _update_tools():
 		if code not in edit_keys:
 			transport_key=code
 			break
-	var transport := OS.get_keycode_string(transport_key)
+	var transport := KeyNames.compact(transport_key)
 	var names := PackedStringArray()
 	for i in 6:
 		var code: int=edit_keys[i]
-		var label := String.chr(code).to_upper() if code>=33 and code<=126 else OS.get_keycode_string(code)
+		var label := KeyNames.compact(code)
 		names.append(label)
 		var head: Label=timeline.get_node("Head"+str(i))
 		head.text=("FX " if i>=4 else "")+label
-		head.add_theme_font_size_override("font_size",12 if head.text.length()>6 else 15)
-	$Shortcuts/Sheet/EditKeys.text="Click\nDrag\nAlt + click\nRight click\n"+" ".join(names.slice(0,4))+"\n"+names[4]+"  "+names[5]
-	$Shortcuts/Sheet/EditKeys.clip_text=true
+		KeyNames.fit(head, head.text, 12 if head.text.length()>6 else 15)
+	var keys: Label = $Shortcuts/Sheet/EditKeys
+	var actions: Label = $Shortcuts/Sheet/EditActions
+	var taps := "  ".join(names.slice(0,4))
+	var tap_actions := "Tap notes"
+	if KeyNames.width(keys, taps, 14) > keys.size.x - 4:
+		taps = "  ".join(names.slice(0,2)) + "\n" + "  ".join(names.slice(2,4))
+		tap_actions = "Tap lanes 1–2\nTap lanes 3–4"
+	keys.text = "Click\nDrag\nAlt + click\nRight click\n" + taps + "\n" + names[4] + "  " + names[5]
+	actions.text = "Add / remove\nDraw / resize hold\nFree placement\nDelete note\n" + tap_actions + "\nFX notes  ·  SC"
+	keys.clip_text = true
+	actions.add_theme_font_size_override("font_size", KeyNames.fit(keys, keys.text, 14))
 	$Shortcuts/Sheet/PlaybackKeys.text=transport+"\n↑  ↓  /  Wheel\n←  →\n[   ]\nR\nShift + R"
 	$StudioPanel/Sheet/RecHelp.text="Use "+"  ".join(names)+"\nHold to draw. Stop REC to group edits."
+	KeyNames.fit($StudioPanel/Sheet/RecHelp, $StudioPanel/Sheet/RecHelp.text, 13)
 	$Play.tooltip_text="Play / pause   •   "+transport
 	$KeyMode.text="Keys   /   Game" if use_game_keys else "Keys   /   Editor"
 	$KeyMode.modulate=Color("d0fa72") if use_game_keys else Color.WHITE

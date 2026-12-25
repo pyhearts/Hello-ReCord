@@ -767,7 +767,7 @@ theme_override_styles/hover = SubResource("hover")
 
 [node name="Detail" type="ColorRect" parent="Card"]
 offset_left = 32
-offset_top = 32
+offset_top = 10
 offset_right = 412
 offset_bottom = 478
 color = Color(0.09,0.145,0.15,1)
@@ -776,9 +776,10 @@ visible = false
 
 [node name="Breakdown" type="Label" parent="Card/Detail"]
 offset_left = 16
-offset_top = 4
+offset_top = 10
 offset_right = 366
-offset_bottom = 218
+offset_bottom = 224
+theme_override_constants/line_spacing = 2
 vertical_alignment = 1
 clip_text = true
 mouse_filter = 2
@@ -788,16 +789,16 @@ theme_override_font_sizes/font_size = 14
 
 [node name="Graph" type="Control" parent="Card/Detail"]
 offset_left = 16
-offset_top = 222
+offset_top = 244
 offset_right = 364
-offset_bottom = 377
+offset_bottom = 399
 mouse_filter = 2
 script = ExtResource("graph")
 [node name="Back" type="Button" parent="Card/Detail"]
 offset_left = 16
-offset_top = 395
+offset_top = 417
 offset_right = 362
-offset_bottom = 432
+offset_bottom = 454
 text = "Back"
 focus_mode = 0
 mouse_default_cursor_shape = 2

@@ -1161,14 +1161,14 @@ anchor_bottom = 1.0
 offset_left = 988
 offset_top = 84
 offset_right = 1248
-offset_bottom = 564
+offset_bottom = 584
 color = Color(0.098, 0.1608, 0.1647, 1)
 
 [node name="Rule" type="ColorRect" parent="Shortcuts/Sheet"]
 offset_left = 20
-offset_top = 478
+offset_top = 498
 offset_right = 240
-offset_bottom = 479
+offset_bottom = 499
 mouse_filter = 2
 color = Color(0.2, 0.2824, 0.2863, 1)
 
@@ -1187,7 +1187,7 @@ text = "EDIT NOTES"
 offset_left = 20
 offset_top = 41
 offset_right = 111
-offset_bottom = 161
+offset_bottom = 188
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
 theme_override_constants/line_spacing = 1
@@ -1203,7 +1203,7 @@ J  K"
 offset_left = 115
 offset_top = 41
 offset_right = 252
-offset_bottom = 161
+offset_bottom = 188
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
 theme_override_constants/line_spacing = 1
@@ -1217,9 +1217,9 @@ FX notes  ·  SC"
 
 [node name="Playback" type="Label" parent="Shortcuts/Sheet"]
 offset_left = 20
-offset_top = 172
+offset_top = 193
 offset_right = 236
-offset_bottom = 192
+offset_bottom = 213
 mouse_filter = 2
 theme_override_font_sizes/font_size = 13
 theme_override_constants/line_spacing = 4
@@ -1228,12 +1228,12 @@ text = "PLAYBACK"
 
 [node name="PlaybackKeys" type="Label" parent="Shortcuts/Sheet"]
 offset_left = 20
-offset_top = 197
+offset_top = 218
 offset_right = 111
-offset_bottom = 341
+offset_bottom = 357
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
-theme_override_constants/line_spacing = 4
+theme_override_constants/line_spacing = 3
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 text = "Space
 ↑  ↓  /  Wheel
@@ -1244,12 +1244,12 @@ Shift + R"
 
 [node name="PlaybackActions" type="Label" parent="Shortcuts/Sheet"]
 offset_left = 115
-offset_top = 197
+offset_top = 218
 offset_right = 252
-offset_bottom = 341
+offset_bottom = 357
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
-theme_override_constants/line_spacing = 4
+theme_override_constants/line_spacing = 3
 theme_override_colors/font_color = Color(0.94, 0.95, 0.9, 1)
 text = "Play / pause
 Step
@@ -1260,9 +1260,9 @@ Clear loop"
 
 [node name="Project" type="Label" parent="Shortcuts/Sheet"]
 offset_left = 20
-offset_top = 352
+offset_top = 364
 offset_right = 236
-offset_bottom = 372
+offset_bottom = 384
 mouse_filter = 2
 theme_override_font_sizes/font_size = 13
 theme_override_constants/line_spacing = 4
@@ -1271,9 +1271,9 @@ text = "EDITOR"
 
 [node name="ProjectKeys" type="Label" parent="Shortcuts/Sheet"]
 offset_left = 20
-offset_top = 377
+offset_top = 389
 offset_right = 111
-offset_bottom = 473
+offset_bottom = 485
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
 theme_override_constants/line_spacing = 4
@@ -1285,9 +1285,9 @@ Esc"
 
 [node name="ProjectActions" type="Label" parent="Shortcuts/Sheet"]
 offset_left = 115
-offset_top = 377
+offset_top = 389
 offset_right = 252
-offset_bottom = 473
+offset_bottom = 485
 mouse_filter = 2
 theme_override_font_sizes/font_size = 14
 theme_override_constants/line_spacing = 4
@@ -1332,7 +1332,7 @@ theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
 offset_left = 0
 offset_top = 0
 offset_right = 260
-offset_bottom = 478
+offset_bottom = 498
 visible = false
 color = Color(0.098,0.1608,0.1647,1)
 
@@ -1437,9 +1437,9 @@ theme_override_constants/line_spacing = 1
 
 [node name="Section2" type="Label" parent="Shortcuts/Sheet/Extra"]
 offset_left = 20
-offset_top = 302
+offset_top = 330
 offset_right = 150
-offset_bottom = 330
+offset_bottom = 358
 theme_override_font_sizes/font_size = 13
 mouse_filter = 2
 vertical_alignment = 1
@@ -1448,10 +1448,10 @@ theme_override_colors/font_color = Color(0.68,0.77,0.74,1)
 
 [node name="Keys2" type="Label" parent="Shortcuts/Sheet/Extra"]
 offset_left = 20
-offset_top = 334
+offset_top = 362
 offset_right = 118
-offset_bottom = 459
-theme_override_font_sizes/font_size = 14
+offset_bottom = 487
+theme_override_font_sizes/font_size = 13
 mouse_filter = 2
 vertical_alignment = 0
 text = "F5
@@ -1461,14 +1461,14 @@ PgUp / Dn
 Home / End
 F1"
 theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
-theme_override_constants/line_spacing = 4
+theme_override_constants/line_spacing = 1
 
 [node name="Actions2" type="Label" parent="Shortcuts/Sheet/Extra"]
 offset_left = 120
-offset_top = 334
+offset_top = 362
 offset_right = 256
-offset_bottom = 459
-theme_override_font_sizes/font_size = 14
+offset_bottom = 487
+theme_override_font_sizes/font_size = 13
 mouse_filter = 2
 vertical_alignment = 0
 text = "Test from line / A
@@ -1477,7 +1477,7 @@ Zoom
 Previous / next
 Start / end
 Toggle help"
-theme_override_constants/line_spacing = 4
+theme_override_constants/line_spacing = 1
 
 [node name="Stamp" type="Label" parent="Seek/FlagA"]
 offset_left = -25

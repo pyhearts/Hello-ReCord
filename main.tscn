@@ -155,9 +155,9 @@ color = Color(1, 1, 1, 0.149)
 [node name="Mode" type="Label" parent="Menu" unique_id=1245164173]
 visible = false
 layout_mode = 0
-offset_left = 1020.0
+offset_left = 911.0
 offset_top = 14.0
-offset_right = 1232.0
+offset_right = 1123.0
 offset_bottom = 56.0
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 theme_override_fonts/font = SubResource("body")
@@ -225,11 +225,11 @@ expand_mode = 1
 
 [node name="Shadow2" type="ColorRect" parent="Menu/Deck" unique_id=1326190179]
 layout_mode = 0
-offset_top = 237.0
+offset_top = 270.0
 offset_right = 300.0
 offset_bottom = 300.0
 mouse_filter = 2
-color = Color(0, 0, 0, 0.3333)
+color = Color(0, 0, 0, 0.55)
 
 [node name="Spine" type="ColorRect" parent="Menu/Deck" unique_id=1267665883]
 layout_mode = 0
@@ -250,20 +250,6 @@ position = Vector2(310, 310)
 color = Color(0.8157, 0.9804, 0.4471, 1)
 antialiased = true
 polygon = PackedVector2Array(0, 0, -32, 0, -32, -3, -3, -3, -3, -32, 0, -32)
-
-[node name="CoverTitle" type="Label" parent="Menu/Deck" unique_id=1799791765]
-layout_mode = 0
-offset_left = 15.0
-offset_top = 236.0
-offset_right = 293.0
-offset_bottom = 276.0
-theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1)
-theme_override_fonts/font = SubResource("bold")
-theme_override_font_sizes/font_size = 28
-text = "MEADOW WALK"
-vertical_alignment = 1
-clip_text = true
-text_overrun_behavior = 3
 
 [node name="Catalog" type="Label" parent="Menu/Deck" unique_id=346290698]
 layout_mode = 0

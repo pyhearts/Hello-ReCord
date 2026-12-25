@@ -1,6 +1,7 @@
 extends ColorRect
 
 signal applied
+const KeyNames = preload("res://ui/key_names.gd")
 const DEFAULT = [KEY_S,KEY_D,KEY_L,KEY_SEMICOLON,KEY_SPACE,KEY_ALT]
 var keys := DEFAULT.duplicate()
 var waiting := -1
@@ -78,9 +79,22 @@ func setup(config: ConfigFile):
 		keys = DEFAULT.duplicate()
 		_listen(-1))
 	$Card/Done.pressed.connect(close)
+	indicator_y.tooltip_text = "The timing indicator snaps above or below the combo and judgement."
 	_update()
 
+# Leave room for the 41 px indicator and the 140 px animated feedback panel.
+func _indicator_position(requested: float, direction := 0) -> float:
+	var above: float = judge_y.value - 41.0 - 6.0
+	var below: float = judge_y.value + 140.0 + 2.0
+	if indicator.value == 0 or requested <= above or requested >= below: return requested
+	if above < indicator_y.min_value: return below
+	if below > indicator_y.max_value: return above
+	# Arrow keys must be able to cross the excluded range in either direction.
+	if direction != 0: return below if direction > 0 else above
+	return above if requested - above < below - requested else below
+
 func _update():
+	indicator_y.set_value_no_signal(_indicator_position(indicator_y.value))
 	for control in sliders:
 		var unit := "" if control == $Display/History else " ms" if control == visual else "%" if control in [indicator,fx,dim] else " px"
 		$Display.get_node(str(control.name)+"Value").text = ("%.1f" % control.value if control == visual else str(int(control.value))) + unit
@@ -93,12 +107,11 @@ func _update():
 	for i in 6:
 		var button: Button = $Card.get_node("Key"+str(i))
 		button.text = "..." if waiting == i else label(i)
-		button.tooltip_text = label(i)
+		button.tooltip_text = KeyNames.full(keys[i]).to_upper()
+		KeyNames.fit(button, button.text, 15, 8)
 
 func label(i: int) -> String:
-	var code: int = keys[i]
-	if code >= 33 and code <= 126: return String.chr(code).to_upper()
-	return OS.get_keycode_string(code).to_upper()
+	return KeyNames.compact(keys[i]).to_upper()
 
 func _listen(i: int):
 	waiting = i
@@ -123,7 +136,9 @@ func handle(event: InputEventKey) -> bool:
 		if focus is HSlider and event.keycode in [KEY_LEFT,KEY_RIGHT]:
 			var step: float = focus.step
 			if focus in [offset,visual,output] and not event.ctrl_pressed: step = 1.0
-			focus.value += step*(10 if event.shift_pressed else 1)*(1 if event.keycode==KEY_RIGHT else -1)
+			var direction := 1 if event.keycode == KEY_RIGHT else -1
+			var target: float = focus.value + step * (10 if event.shift_pressed else 1) * direction
+			focus.value = _indicator_position(target, direction) if focus == indicator_y else target
 			return true
 		return false
 	if event.echo: return true

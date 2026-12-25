@@ -4,6 +4,7 @@ const NOTE = preload("res://ui/note.tscn")
 const HOLD_BODY = preload("res://ui/hold_body.tscn")
 const FX_NOTE = preload("res://ui/fx_note.tscn")
 const Rules = preload("res://core/judgement.gd")
+const KeyNames = preload("res://ui/key_names.gd")
 const RunStats = preload("res://core/run_stats.gd")
 const Tempo = preload("res://core/tempo_map.gd")
 const Replay = preload("res://core/replay.gd")
@@ -210,7 +211,7 @@ func _apply_settings():
 		var node: Label = key_nodes[lane].get_node("Label")
 		node.text = label if lane < 4 else "FX   " + label + (" / K" if lane == 5 and _fallback() else "")
 		node.clip_text = true
-		node.add_theme_font_size_override("font_size",13 if label.length() > 4 else 17)
+		KeyNames.fit(node, node.text, 13 if label.length() > 4 else 17)
 	if not catalog.is_empty(): refresh_settings()
 	else:
 		prefs_dirty = true
@@ -451,7 +452,6 @@ func select_track(step := 0):
 	for key in ["artist","charter","chart_status"]:
 		if not data.get(key,"").is_empty(): details.append(data[key])
 	$Menu/Artist.text = "   /   ".join(details)
-	deck.get_node("CoverTitle").text = data.title.to_upper()
 	deck.get_node("Catalog").text = "HRC    /    %03d" % (track+1)
 	deck.get_node("Metadata").text = "%s      /      %s BPM      /      %s" % [data.get("genre","CUSTOM"),String.num(data.bpm,4),duration(length)]
 	level = preferred_level
@@ -559,6 +559,7 @@ func refresh_settings():
 	$Menu/Controls.text = "   ".join(names)
 	if has_fx:
 		$Menu/Controls.text += "    /    " + settings.label(4) + "   " + settings.label(5) + (" (K)" if _fallback() else "")
+	KeyNames.fit($Menu/Controls, $Menu/Controls.text, 15)
 
 func menu_frame(delta):
 	scan_delay -= delta
