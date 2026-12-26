@@ -4,6 +4,7 @@ signal playtest(snapshot: Dictionary, difficulty: int, first: float, last: float
 signal closed(id: String, level: int)
 
 const Tempo = preload("res://core/tempo_map.gd")
+const MusicFX = preload("res://core/music_fx.gd")
 const KeyNames = preload("res://ui/key_names.gd")
 var tempo := Tempo.new(120,0)
 var metadata := {}
@@ -23,6 +24,10 @@ var take_time := 0.0
 var record_offset_ms := 0.0
 var output_ms := 0.0
 var audio_clock := preload("res://core/audio_clock.gd").new()
+var tap_sweep := false
+var fx_preview := preload("res://ui/editor_music_fx.gd").new()
+var fx_seed := 0
+var audition_start := 0.0
 var input_time := preload("res://core/input_time.gd").new()
 const META := ["artist","charter","tags","description","chart_status","preview_ms"]
 const FIELDS := ["Artist","Charter","Tags","Description","Status","Preview"]
@@ -371,7 +376,7 @@ func _open_generator():
 		return fail("Check BPM and offset before generating notes.")
 	_record(false)
 	_settle()
-	player.stop()
+	_stop_player()
 	timeline.cancel_drag()
 	get_viewport().gui_release_focus()
 	$Autosave.stop()
@@ -407,7 +412,7 @@ func _test():
 		return fail("Check BPM and offset before testing.")
 	_settle()
 	timeline.cancel_drag()
-	player.stop()
+	_stop_player()
 	$Autosave.stop()
 	if dirty: _write_draft()
 	var first := loop_a if $Loop.button_pressed else play_time
@@ -474,7 +479,7 @@ func _close():
 	timeline.cancel_drag()
 	_cancel_scroll()
 	audition.stream = null
-	player.stop()
+	_stop_player()
 	player.stream = null
 	source_stream = null
 	parts.clear()
@@ -509,7 +514,7 @@ func _setup():
 	draft_path = _draft_name()
 	pending_cover = ""
 	$Autosave.stop()
-	player.stop()
+	_stop_player()
 	play_time = 0.0
 	_cancel_scroll()
 	timeline.cancel_drag()
@@ -656,6 +661,7 @@ func _cover_controls():
 	$Cover.text = "Cover" if selected < 0 else "Change cover"
 
 func _sync_audio(auto_align := false):
+	fx_seed = MusicFX.song_seed(entry.audio) if tap_sweep and player.stream else 0
 	source_stream = original_audio()
 	if player.stream != source_stream: player.stream = source_stream
 	parts.clear()
@@ -702,6 +708,7 @@ func _stop_analysis():
 		analysis = null
 
 func _exit_tree():
+	fx_preview.stop()
 	if visible and is_node_ready():
 		if dirty: _write_draft()
 		get_tree().auto_accept_quit = auto_quit
@@ -752,7 +759,7 @@ func _choose(kind: Pick):
 	_record(false)
 	if picking != Pick.NONE: return
 	picking = kind
-	player.stop()
+	_stop_player()
 	_cancel_scroll()
 	var dialog: FileDialog = $OpenFile
 	dialog.current_file = ""
@@ -1044,7 +1051,7 @@ func redo():
 
 func _restore(op, value):
 	timeline.cancel_drag()
-	player.stop()
+	_stop_player()
 	_cancel_scroll()
 	if op.has("metadata"):
 		metadata = value.duplicate(true)
@@ -1089,6 +1096,8 @@ func _refresh():
 	for d in GRIDS:
 		get_node("Grid"+str(d)).set_pressed_no_signal(d == division)
 	tempo = Tempo.new(clampf($Bpm.text.to_float(),1,999),_offset(),metadata.get("bpm_changes",[]))
+	fx_preview.prepare(tap_sweep and level == 3,fx_seed,patterns[level],endings[level],shifts[level],tempo)
+	if player.playing: fx_preview.begin(play_time)
 	timeline.tempo = tempo
 	timeline.shifts = shifts[level]
 	$Density.analyze(patterns[level],endings[level],tempo,_length())
@@ -1100,6 +1109,7 @@ func _refresh():
 func _stop_audition():
 	if scrub_fade: scrub_fade.kill()
 	audition.stop()
+	if not player.playing: fx_preview.stop()
 
 func _audition(at: float):
 	_stop_audition()
@@ -1107,11 +1117,13 @@ func _audition(at: float):
 	var duration := clampf((tempo.seconds(_cursor()+timeline.stride)-play_time) / player.pitch_scale, 0.09, 0.25)
 	audition.pitch_scale = player.pitch_scale
 	audition.volume_db = player.volume_db
+	audition_start = at
+	fx_preview.begin(at)
 	audition.play(at)
 	scrub_fade = create_tween()
 	scrub_fade.tween_interval(duration - 0.03)
 	scrub_fade.tween_property(audition, "volume_db", -55.0, 0.03)
-	scrub_fade.tween_callback(audition.stop)
+	scrub_fade.tween_callback(_stop_audition)
 
 func _change_rate():
 	_stop_audition()
@@ -1122,8 +1134,6 @@ func _change_rate():
 	if bus >= 0 and AudioServer.get_bus_effect_count(bus):
 		var shift := AudioServer.get_bus_effect(bus,0) as AudioEffectPitchShift
 		if shift:
-			player.bus = &"Editor"
-			audition.bus = &"Editor"
 			shift.pitch_scale = 1.0 / player.pitch_scale
 			AudioServer.set_bus_effect_enabled(bus,0,rate_index != 0)
 	$Rate.text = "%.2f×" % player.pitch_scale
@@ -1170,12 +1180,18 @@ func _toggle_loop():
 		seek(loop_a)
 
 func _start_player():
+	fx_preview.begin(play_time)
 	audio_clock.begin(play_time, output_ms, player.pitch_scale)
 	player.play(play_time)
+
+func _stop_player():
+	player.stop()
+	fx_preview.stop()
 
 func _on_finished():
 	_record(false)
 	if not visible or player.playing: return
+	fx_preview.stop()
 	if $Loop.button_pressed:
 		play_time = loop_a
 		_start_player()
@@ -1188,7 +1204,7 @@ func toggle_play():
 	timeline.cancel_drag()
 	_settle()
 	if player.playing:
-		player.stop()
+		_stop_player()
 	else:
 		if $Loop.button_pressed and (play_time < loop_a or play_time >= loop_b):
 			play_time = loop_a
@@ -1204,7 +1220,7 @@ func seek(seconds: float):
 	play_time = clampf(seconds, 0, _length())
 	last_cue_tick = ceili(_cursor() - 0.000001) - 1
 	if player.playing:
-		if play_time >= _length(): player.stop()
+		if play_time >= _length(): _stop_player()
 		else: _start_player()
 	timeline.display(_cursor())
 
@@ -1231,7 +1247,7 @@ func _settle():
 func _scroll(steps: float, by_bar := false):
 	_record(false)
 	if not player.stream or timeline.last_tick < 0: return
-	if player.playing: player.stop()
+	if player.playing: _stop_player()
 	var from := destination if scrolling else _cursor()
 	var stride: int = timeline.stride
 	var target := from + steps * (BAR if by_bar else stride)
@@ -1266,6 +1282,7 @@ func _process(delta):
 			_record(false)
 			play_time = loop_a
 			_start_player()
+		fx_preview.advance(play_time)
 		_cues()
 		timeline.display(_cursor())
 		if recording: _preview_take()
@@ -1276,6 +1293,8 @@ func _process(delta):
 			scrolling = false
 		play_time = tempo.seconds(cursor)
 		timeline.display(cursor)
+	if audition.playing and scrub_fade:
+		fx_preview.advance(audition_start + scrub_fade.get_total_elapsed_time() * audition.pitch_scale)
 	var tick := floori(_cursor() + 0.00001)
 	$Position.text = "INTRO" if tick < 0 else "BAR  %03d      BEAT  %d" % [tick / BAR + 1, (tick % BAR) / (BAR / 4) + 1]
 	notice_time -= delta
@@ -1353,7 +1372,7 @@ func save(automatic := false):
 				last = maxi(last, endings[i].get(Vector2i(tick, lane), tick))
 			if last >= limit:
 				if not automatic:
-					player.stop()
+					_stop_player()
 					_cancel_scroll()
 					play_time = save_tempo.seconds(tick)
 					set_level(i)
@@ -1549,7 +1568,7 @@ func _put_metadata(target: Dictionary):
 func _open_studio():
 	_record(false)
 	_settle()
-	player.stop()
+	_stop_player()
 	timeline.cancel_drag()
 	get_viewport().gui_release_focus()
 	for i in META.size(): sheet.get_node(FIELDS[i]).text = str(metadata.get(META[i],""))
@@ -1727,6 +1746,7 @@ func _record(enable: bool):
 			play_time = take_time
 			_batch({},take,take_shifts)
 			play_time = current
+			if player.playing: fx_preview.begin(play_time)
 			timeline.display(_cursor())
 		take = {}
 		take_shifts = {}

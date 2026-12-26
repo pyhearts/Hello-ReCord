@@ -67,20 +67,48 @@ func check_practice_holds(game):
 
 func check_gauge(gauge):
 	var marker = gauge.get_node("Threshold")
+	var marker_y: float = marker.position.y
+	gauge.display(50.0)
+	gauge.advance(1.0/60.0)
+	var first: float = gauge.strip.get_shader_parameter("surface")
+	check(first > 0.0 and first < 0.5 and gauge.hp == 50.0,"Health gains animate without delaying HP")
+	gauge.advance(1.0/60.0)
+	var second: float = gauge.strip.get_shader_parameter("surface")
+	check(second > first and second < 0.5,"Fill advances smoothly")
+	gauge.reset()
+	gauge.display(50.0)
+	gauge.advance(1.0/30.0)
+	check(is_equal_approx(second, gauge.strip.get_shader_parameter("surface")),"Fill is frame-rate independent")
+	gauge.advance(0.6)
+	for frame in 120:
+		gauge.advance(1.0/60.0)
+		check(gauge.strip.get_shader_parameter("surface") == 0.5,"Settled gauge remains stationary")
+	gauge.display(49.0)
+	check(is_equal_approx(gauge.strip.get_shader_parameter("surface"),0.49),"Damage lowers the fill immediately")
+	gauge.display(69.9)
+	gauge.advance(0.6)
+	check(gauge.strip.get_shader_parameter("surface") < 0.7,"Fill stays below the threshold at 69.9")
 	gauge.display(70.0)
+	gauge.advance(0.6)
+	check(is_equal_approx(gauge.strip.get_shader_parameter("surface"),0.7),"Exactly 70 stays on the marker")
 	check(marker.get_node("Arrow").visible and not marker.get_node("Check").visible, "Exactly 70 still needs a hit")
 	gauge.display(70.1)
 	check(marker.get_node("Check").visible and not marker.get_node("Arrow").visible, "First passing tenth lights the check")
+	gauge.advance(0.6)
+	check(gauge.strip.get_shader_parameter("surface") > 0.7 and marker.position.y == marker_y,
+		"Passing fill stays above the fixed threshold")
 	gauge.display(65.0)
 	check(marker.get_node("Arrow").visible and is_equal_approx(gauge.strip.get_shader_parameter("level"),0.65),
 		"Damage updates the live bar and marker immediately")
 	check(gauge.strip.get_shader_parameter("trail") > 0.65, "Lost health briefly remains visible")
-	gauge._process(0.3)
-	check(not gauge.is_processing() and is_equal_approx(gauge.strip.get_shader_parameter("trail"),0.65), "Damage trail expires")
+	gauge.advance(0.3)
+	check(is_equal_approx(gauge.strip.get_shader_parameter("trail"),0.65), "Damage trail expires")
 	gauge.display(100.0)
 	gauge.display(80.0)
 	gauge.reset()
-	check(not gauge.is_processing() and gauge.strip.get_shader_parameter("trail") == 0.0, "Restart clears damage")
+	gauge.advance(0.1)
+	check(gauge.strip.get_shader_parameter("surface") == 0.0 and gauge.strip.get_shader_parameter("trail") == 0.0,
+		"Restart clears fill and damage")
 
 func check_fx_edges(game):
 	var bars: Array[Rect2] = []
@@ -153,8 +181,10 @@ func check_tempo_scroll(game):
 	game.set_lane(4,false)
 	check(game.stats.hp == 100, "FX hold completion awards HP")
 	check(game.counts==[2,0,0,0,0],"Judgements still use the audio clock")
+	game.health.advance(0.6)
 	game.clock = 3.02
 	game._process(0.0)
+	check(game.health.strip.get_shader_parameter("surface") == 1.0,"Full gauge stays full at a tempo change")
 	check(slow.has("bar"),"Slow section spawns more than one second ahead")
 	if slow.has("bar"):
 		y = slow.bar.position.y
@@ -163,6 +193,7 @@ func check_tempo_scroll(game):
 		check(absf(slow.bar.position.y-y-0.05*pixels)<0.01,"60 BPM halves scroll speed")
 		game.clock = 4.021
 		game._process(0.0)
+		check(game.health.strip.get_shader_parameter("surface") == 1.0,"Full gauge stays still across beats")
 		check(absf(slow.bar.get_rect().end.y-game.travel_distance)<0.01,"Fine shift survives slowdown")
 	game.offset_ms = 0.0
 	game.visual_ms = 0.0

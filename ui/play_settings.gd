@@ -10,6 +10,9 @@ var output_profile := ""
 @onready var volume: HSlider = $Card/Volume
 @onready var offset: HSlider = $Card/Offset
 @onready var speed: HSlider = $Card/Speed
+const MusicFX = preload("res://core/music_fx.gd")
+@onready var fx_audio: OptionButton = $Card/FXAudio
+@onready var fx_visual: OptionButton = $Card/FXVisual
 
 @onready var visual = $Display/Visual
 @onready var indicator = $Display/Indicator
@@ -36,6 +39,8 @@ func refresh_output(config: ConfigFile):
 	output.tooltip_text = "Extra output delay for %s at %d Hz. Positive values delay notes and judgement." % [AudioServer.output_device,AudioServer.get_mix_rate()]
 
 func persist(config: ConfigFile):
+	config.set_value("play","fx_audio_mode",fx_audio.selected)
+	config.set_value("display","fx_wave",fx_visual.selected == 1)
 	config.set_value("audio_sync",output_profile,output.value)
 	for control in sliders:
 		config.set_value("display",str(control.name),control.value)
@@ -45,13 +50,18 @@ func persist(config: ConfigFile):
 	config.set_value("display","numbers",$Display/OffsetText.button_pressed)
 
 @onready var navigation := [volume,offset,speed,output,$Card/Key0,$Card/Key1,$Card/Key2,$Card/Key3,
-	$Card/Key4,$Card/Key5,$Card/Reset,visual,indicator,indicator_y,judge_y,cover,lift,dim,fx,
+	$Card/Key4,$Card/Key5,$Card/Reset,fx_audio,fx_visual,visual,indicator,indicator_y,judge_y,cover,lift,dim,fx,
 	$Display/Layout,skin,$Display/Early,$Display/Late,$Display/History,$Display/OffsetText,$Card/Done]
 
 func begin_navigation():
 	volume.grab_focus()
 
 func setup(config: ConfigFile):
+	for item in ["Off","Tap + Sweep","L/R Filters"]: fx_audio.add_item(item)
+	var previous := MusicFX.Mode.FILTERS if config.get_value("play","fx_audio",false) else MusicFX.Mode.OFF
+	fx_audio.select(clampi(config.get_value("play","fx_audio_mode",previous),0,fx_audio.item_count-1))
+	for item in ["Classic","Wave + Glow"]: fx_visual.add_item(item)
+	fx_visual.select(int(config.get_value("display","fx_wave",false)))
 	for control in navigation: control.focus_mode=Control.FOCUS_ALL
 	for key in ["Early","Late"]:
 		var picker: ColorPickerButton = $Display.get_node(key)
@@ -132,6 +142,9 @@ func handle(event: InputEventKey) -> bool:
 			var backwards := event.keycode==KEY_UP or (event.keycode==KEY_TAB and event.shift_pressed)
 			if index<0: index=0 if backwards else -1
 			navigation[posmod(index+(-1 if backwards else 1),navigation.size())].grab_focus()
+			return true
+		if focus in [fx_audio,fx_visual] and event.keycode in [KEY_LEFT,KEY_RIGHT]:
+			focus.select(posmod(focus.selected + (1 if event.keycode == KEY_RIGHT else -1),focus.item_count))
 			return true
 		if focus is HSlider and event.keycode in [KEY_LEFT,KEY_RIGHT]:
 			var step: float = focus.step

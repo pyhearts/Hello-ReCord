@@ -899,6 +899,7 @@ one_shot = true
 
 [node name="AudioPlayer" type="AudioStreamPlayer" parent="."]
 volume_db = -5.0
+bus = &"Editor"
 
 [node name="OpenFile" type="FileDialog" parent="."]
 size = Vector2i(820, 540)
@@ -1002,6 +1003,7 @@ vertical_alignment = 1
 
 [node name="Audition" type="AudioStreamPlayer" parent="."]
 volume_db = -5.0
+bus = &"Editor"
 
 [node name="FlagA" type="Label" parent="Seek"]
 visible = false

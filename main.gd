@@ -107,6 +107,9 @@ var counts := [0,0,0,0,0]
 var points := 0
 var clock := 0.0
 var audio_clock := preload("res://core/audio_clock.gd").new()
+const MusicFX = preload("res://core/music_fx.gd")
+var music_fx := MusicFX.new()
+var fx_variants := {}
 var input_time := preload("res://core/input_time.gd").new()
 var output_ms := 0.0
 var play_delay := 0.0
@@ -279,6 +282,7 @@ func open_editor():
 	var index := 0
 	if not catalog.is_empty(): index = all_songs.find(catalog[track])
 	$ChartEditor.game_keys=bindings.duplicate()
+	$ChartEditor.tap_sweep = settings.fx_audio.selected == MusicFX.Mode.TAP_SWEEP
 	$ChartEditor.use_game_keys=config.get_value("editor","game_keys",false)
 	$ChartEditor.wave_index=clampi(config.get_value("editor","wave",0),0,3)
 	$ChartEditor.onset_mode=clampi(config.get_value("editor","onsets",0),0,2)
@@ -344,6 +348,7 @@ func show_screen(screen):
 		reveal.tween_property(chart_info,"modulate:a",1.0,0.28).from(0.0)
 
 func menu():
+	music_fx.stop()
 	if effect_test:
 		_set_preview_visible(false)
 		effect_test = false
@@ -497,6 +502,7 @@ func _stop_analysis():
 		analysis = null
 
 func _exit_tree():
+	music_fx.stop()
 	if prefs_dirty and is_node_ready(): _save_preferences()
 	_stop_analysis()
 
@@ -657,6 +663,7 @@ func _test_chart(snapshot: Dictionary, difficulty_index: int, first: float, last
 	start()
 
 func _return_to_editor():
+	music_fx.stop()
 	testing = false
 	state = EDITOR
 	effects.reset()
@@ -792,6 +799,10 @@ func start():
 	var pattern := Store.decode(data,level)
 	var tails := Store.holds(data,level)
 	var shifts := Store.shifts(data,level)
+	fx_variants.clear()
+	if has_fx and settings.fx_audio.selected == MusicFX.Mode.TAP_SWEEP:
+		var source: String = $ChartEditor.entry.audio if testing else catalog[track].audio
+		fx_variants = MusicFX.variants(MusicFX.song_seed(source),pattern,tails)
 	var tempo := Tempo.new(data.bpm,data.get("offset_ms",0)/1000.0,data.get("bpm_changes",[]))
 	song_tempo = tempo
 	segment = -1
@@ -867,6 +878,8 @@ func start():
 	health.reset()
 	update_score()
 	music.stop()
+	effects.set_wave_mode(has_fx and not effect_test and settings.fx_visual.selected == 1)
+	music_fx.start(music, settings.fx_audio.selected if has_fx else MusicFX.Mode.OFF)
 	music.stream_paused = false
 	if lead_in <= play_delay: _play_music()
 
@@ -972,6 +985,11 @@ func _feedback_for(note: Dictionary, grade: int, suffix: String, error: float):
 
 func judge(note, grade, offset := 0.0, at := INF):
 	if _recording(): run.add(clock if is_inf(at) else at,Replay.RESULT,note.index,grade,offset)
+	if note.lane >= 4:
+		if note.has("body"):
+			if note.has("grade"): music_fx.release(note.lane, clock)
+		elif grade < 4:
+			music_fx.hit(note.lane, false, clock, song_tempo.bpms[song_tempo.segment_at(note.raw)], INF, fx_variants.get(note.tick,0))
 	active.erase(note)
 	if grade == 4 and music.playing:
 		# Keep scrolling after the timing window closes, without accepting more hits.
@@ -1070,6 +1088,8 @@ func hit(lane, now: float):
 
 func _begin_hold(target: Dictionary, grade: int, offset: float):
 	var lane: int=target.lane
+	if lane >= 4 and grade < 4:
+		music_fx.hit(lane, true, clock, song_tempo.bpms[song_tempo.segment_at(target.raw)],target.end,fx_variants.get(target.tick,0))
 	target.grade = grade
 	target.offset = offset
 	target.body.color.a = 0.40 if lane >= 4 else 0.64
@@ -1194,6 +1214,8 @@ func _process(delta):
 			judge(note,4)
 		else:
 			position_note(note,scroll_now)
+	music_fx.advance(clock)
+	health.advance(delta)
 	for i in range(missed_bars.size()-1, -1, -1):
 		var note = missed_bars[i]
 		position_note(note,scroll_now)
@@ -1215,6 +1237,7 @@ func show_panel(mark := RunStats.NONE, new_record := false):
 			score_bins,count_bins,mark,previous_best > 0)
 
 func finish():
+	music_fx.stop()
 	state = RESULT
 	$Game.hide()
 	var ranked := _recording()

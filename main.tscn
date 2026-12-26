@@ -1020,6 +1020,9 @@ offset_bottom = 720.0
 mouse_filter = 2
 color = Color(0, 0, 0, 0)
 
+[node name="FXWaves" type="Node2D" parent="Game"]
+position = Vector2(640, 0)
+
 [node name="Left" type="Control" parent="Game" unique_id=618275490]
 anchors_preset = 0
 offset_left = 58.0
@@ -2246,14 +2249,51 @@ clip_text = true
 
 [node name="Message" type="Label" parent="Settings/Card" unique_id=941467875]
 layout_mode = 0
-offset_left = 32.0
-offset_top = 415.0
-offset_right = 574.0
-offset_bottom = 449.0
+offset_left = 156.0
+offset_top = 286.0
+offset_right = 430.0
+offset_bottom = 322.0
 theme_override_colors/font_color = Color(0.68, 0.77, 0.74, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "Select a lane, then press a key."
 vertical_alignment = 1
+autowrap_mode = 2
+
+[node name="FXAudioLabel" type="Label" parent="Settings/Card"]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 418.0
+offset_right = 116.0
+offset_bottom = 458.0
+text = "FX audio"
+vertical_alignment = 1
+
+[node name="FXAudio" type="OptionButton" parent="Settings/Card"]
+layout_mode = 0
+offset_left = 118.0
+offset_top = 418.0
+offset_right = 280.0
+offset_bottom = 458.0
+mouse_default_cursor_shape = 2
+tooltip_text = "Tap + Sweep applies a short, deep filter on taps and a gradual sweep on holds, in play and in the editor. L/R Filters cut treble on the left and bass on the right."
+
+[node name="FXVisualLabel" type="Label" parent="Settings/Card"]
+layout_mode = 0
+offset_left = 308.0
+offset_top = 418.0
+offset_right = 402.0
+offset_bottom = 458.0
+text = "FX visuals"
+vertical_alignment = 1
+
+[node name="FXVisual" type="OptionButton" parent="Settings/Card"]
+layout_mode = 0
+offset_left = 408.0
+offset_top = 418.0
+offset_right = 568.0
+offset_bottom = 458.0
+mouse_default_cursor_shape = 2
+tooltip_text = "Wave + Glow: tap for a pink shockwave, hold for a sustained star. Adjust brightness with Hit effects."
 
 [node name="Help" type="Label" parent="Settings/Card" unique_id=50762818]
 layout_mode = 0

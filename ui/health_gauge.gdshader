@@ -2,6 +2,7 @@ shader_type canvas_item;
 render_mode unshaded;
 
 uniform float level : hint_range(0, 1) = 0.0;
+uniform float surface : hint_range(0, 1) = 0.0;
 uniform float target : hint_range(0, 1) = 0.7;
 uniform float trail : hint_range(0, 1) = 0.0;
 
@@ -14,15 +15,17 @@ void fragment() {
 	vec3 warm = mix(vec3(1.0, 0.38, 0.29), vec3(1.0, 0.87, 0.43), height);
 	vec3 lime = mix(vec3(0.32, 0.87, 0.60), vec3(0.88, 1.0, 0.38), height);
 	vec3 lit = level > target ? lime : warm;
-	float on = step(height, level);
-	float loss = step(height, trail) * (1.0 - on);
+	// Only the surface moves. Color and damage follow the actual HP.
+	float aa = 0.5 * fwidth(height);
+	float on = smoothstep(-aa, aa, surface - height);
+	float loss = smoothstep(-aa, aa, surface + max(trail - level, 0.0) - height) - on;
 	vec3 light = lit * on + vec3(1.0, 0.18, 0.18) * loss;
 	vec3 fill = empty * (1.0 - on - loss) + light * (1.0 - 0.23 * x * x);
 	vec3 color = mix(base, fill, edge) + light * 0.12;
 	// Highlight the current health level.
-	float tip = abs(height - level) * 550.0;
+	float tip = abs(height - surface) * 550.0;
 	float shine = 1.0 - smoothstep(0.5, 2.0, tip);
-	if (level > 0.0) {
+	if (surface > 0.0) {
 		color += lit * 0.22 * (1.0 - smoothstep(0.0, 12.0, tip));
 		color = mix(color, vec3(1.0, 1.0, 0.94), shine);
 	}

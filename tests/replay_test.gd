@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Replay = preload("res://core/replay.gd")
+const MusicFX = preload("res://core/music_fx.gd")
 var failures := 0
 var g
 
@@ -108,6 +109,8 @@ func check_effect_test():
 	step(1.0)
 	g.set_lane(0,true)
 	g.set_lane(4,true)
+	check(g.music.bus == &"Master" and not AudioServer.is_bus_effect_enabled(AudioServer.get_bus_index(&"MusicFX"),0),
+		"FX notes leave the song dry when disabled")
 	check(g.effects.sparks.is_empty() and lights[0].visible and lights[4].visible,"Test song keeps only X effects")
 	check(lights[0].material.get_shader_parameter("pulse") < 0.0 and lights[4].material.get_shader_parameter("pulse") >= 0.0,
 		"Chart tap and hold use different widths immediately on the same chord")
@@ -122,6 +125,169 @@ func check_effect_test():
 	g.data.erase("tint")
 	g.auto = previous_auto
 
+func check_fx_styles():
+	var bus := AudioServer.get_bus_index(&"MusicFX")
+	var tap := AudioServer.get_bus_effect(bus,MusicFX.TAP) as AudioEffectFilter
+	g.offset_ms = 0
+	g.auto = false
+	g.settings.fx_audio.select(MusicFX.Mode.OFF)
+	g.settings.fx_visual.select(0)
+	key(KEY_F2)
+	for i in 11: key(KEY_DOWN)
+	check(g.settings.fx_audio.has_focus(),"Keyboard navigation reaches FX audio")
+	key(KEY_RIGHT)
+	key(KEY_DOWN)
+	key(KEY_RIGHT)
+	key(KEY_ESCAPE)
+	check(g.settings.fx_audio.selected == MusicFX.Mode.TAP_SWEEP and g.settings.fx_visual.selected == 1,
+		"Select independent audio and visual styles")
+	var saved := ConfigFile.new()
+	g.settings.persist(saved)
+	check(saved.get_value("play","fx_audio_mode") == MusicFX.Mode.TAP_SWEEP and saved.get_value("display","fx_wave"),
+		"Both FX styles saved")
+	for mode in [MusicFX.Mode.OFF,MusicFX.Mode.TAP_SWEEP]:
+		g.settings.fx_audio.select(mode)
+		g.start()
+		g.music.stop()
+		g.lead_in = 0
+		g.audio_done = true
+		step(1.0)
+		g.set_lane(4,true)
+		step(1.08)
+		g.effects._process(0.3)
+		check(g.effects.crosses[4].visible and g.effects.waves.is_empty(),"Hold glows without a tap wave")
+		if mode == MusicFX.Mode.OFF:
+			check(g.music.bus == &"Master" and not AudioServer.is_bus_effect_enabled(bus,2),"Visuals work without audio")
+		else:
+			check(AudioServer.is_bus_effect_enabled(bus,2) and AudioServer.get_bus_effect(bus,2).cutoff_hz < 700,
+				"Sweep cuts treble on attack")
+			g.music_fx.hit(5,false,g.clock,120)
+			step(1.095)
+			check(tap.cutoff_hz < 350 and tap.cutoff_hz < AudioServer.get_bus_effect(bus,2).cutoff_hz,
+				"Tap cuts deeper than the held filter")
+			step(1.18)
+			check(not AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP) and AudioServer.is_bus_effect_enabled(bus,2),
+				"Tap expires while the hold continues")
+			step(1.4)
+			check(AudioServer.get_bus_effect(bus,2).cutoff_hz > 900,"Held filter opens gradually")
+			g.music_fx.hit(5,true,g.clock,120,2.0)
+		g.set_lane(4,false)
+		step(1.55)
+		if mode != MusicFX.Mode.OFF:
+			check(AudioServer.is_bus_effect_enabled(bus,2),"Second FX hold keeps filter engaged")
+			g.music_fx.release(5,g.clock)
+		step(1.8)
+		g.effects._process(0.3)
+		check(not AudioServer.is_bus_effect_enabled(bus,2) and not g.effects.crosses[4].visible,
+			"Last release clears filter and glow")
+		step(3.0)
+		g.set_lane(5,true)
+		g.set_lane(5,false)
+		check(g.effects.crosses[5].visible and g.effects.waves.size()==1,"FX tap creates a wave and a flash")
+		check(AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP) == (mode != MusicFX.Mode.OFF),
+			"Only enabled audio filters a tap")
+		if mode == MusicFX.Mode.TAP_SWEEP:
+			step(3.015)
+			var peak := tap.cutoff_hz
+			check(peak >= 179 and peak <= 331,"Tap reaches its deep cutoff immediately after impact")
+			step(3.055)
+			check(tap.cutoff_hz > peak and tap.cutoff_hz < 20000,"Tap releases gradually")
+			step(3.095)
+			check(not AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP),"Tap restores dry music within 95 ms")
+			g.music_fx.hit(4,false,g.clock,120)
+		g.effects._process(0.45)
+		check(g.effects.waves.is_empty() and not g.effects.crosses[5].visible,"Wave and light expire")
+	g.menu()
+	g._stop_analysis()
+	check(not AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP),"Leaving play clears tap filter")
+	g.settings.fx_visual.select(0)
+	g.settings.fx_audio.select(MusicFX.Mode.FILTERS)
+
+func check_fx_preview(editor):
+	var preview = editor.fx_preview
+	var bus := AudioServer.get_bus_index(MusicFX.BUS)
+	var filter := AudioServer.get_bus_effect(bus,MusicFX.SWEEP) as AudioEffectFilter
+	var tap := AudioServer.get_bus_effect(bus,MusicFX.TAP) as AudioEffectFilter
+	check(editor.tap_sweep and editor.player.bus == &"Editor"
+		and AudioServer.get_bus_send(AudioServer.get_bus_index("Editor")) == MusicFX.BUS,
+		"Editor sends pitch-corrected audio through the FX bus")
+	editor._stop_audition()
+	editor.seek(1.0)
+	editor.toggle_play()
+	preview.advance(1.32)
+	var cutoff := filter.cutoff_hz
+	check(AudioServer.is_bus_effect_enabled(bus,MusicFX.SWEEP) and cutoff < 2500.0,"Editor applies FX hold")
+	editor.seek(1.32)
+	check(is_equal_approx(filter.cutoff_hz,cutoff),"Seeking restores the hold phase")
+	preview.advance(1.80)
+	var fading := filter.cutoff_hz
+	editor.seek(1.80)
+	check(fading > cutoff and is_equal_approx(filter.cutoff_hz,fading),"Seek restores the release fade")
+	editor.seek(1.32)
+	editor._change_rate()
+	check(is_equal_approx(filter.cutoff_hz,cutoff),"Rate change keeps the same sweep")
+	editor.seek(2.9)
+	check(not AudioServer.is_bus_effect_enabled(bus,MusicFX.SWEEP)
+		and not AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP),"Seek skips old notes")
+	preview.advance(3.015)
+	check(AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP) and tap.cutoff_hz < 350,"Editor filters FX taps")
+	preview.advance(3.05)
+	var tap_fade := tap.cutoff_hz
+	editor.seek(3.05)
+	check(AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP) and is_equal_approx(tap.cutoff_hz,tap_fade),
+		"Seeking into a tap restores the correct filter phase")
+	editor.toggle_play()
+	check(not AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP),"Stopping clears FX audio")
+	editor.get_node("Scrub").button_pressed = true
+	editor._audition(1.32)
+	check(is_equal_approx(filter.cutoff_hz,cutoff),"Step audition uses the same filter")
+	editor._stop_audition()
+	check(not AudioServer.is_bus_effect_enabled(bus,MusicFX.SWEEP),"Step audition cleanup")
+	# Unsaved, off-grid FX edits must use the same sequence as a test run.
+	editor.patterns[3][72] = [4]
+	editor.shifts[3][Vector2i(72,4)] = 2000
+	editor._refresh()
+	var at: float = editor.tempo.seconds(72)
+	editor.seek(at)
+	editor.toggle_play()
+	check(not AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP),"Shifted tap waits for its fine offset")
+	preview.advance(at + 0.002)
+	check(AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP),"Shifted tap triggers on its chart time")
+	var plan := {}
+	for event in preview.events:
+		if event.has("variant"): plan[roundi(editor.tempo.tick_at(event.time))] = event.variant
+	editor.seek(0.0)
+	editor._test()
+	check(g.testing and g.fx_variants == plan and not AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP),
+		"F5 uses the editor's full FX plan")
+	g.start()
+	check(g.fx_variants == plan,"Restart reproduces the same FX plan")
+	g._return_to_editor()
+	editor.tap_sweep = false
+	editor._refresh()
+	editor.seek(1.32)
+	editor.toggle_play()
+	check(preview.events.is_empty() and not AudioServer.is_bus_effect_enabled(bus,MusicFX.SWEEP),
+		"Disabled editor playback stays dry")
+	editor.toggle_play()
+
+func check_fx_sequence():
+	var notes := {}
+	var holds := {}
+	for i in range(47,-1,-1):
+		var lane := 4 + i % 2
+		notes[i*24] = [lane]
+		if i % 3 == 0: holds[Vector2i(i*24,lane)] = i*24+16
+	var plan := MusicFX.variants(123,notes,holds)
+	notes.sort()
+	check(plan == MusicFX.variants(123,notes,holds),"Insertion order does not change FX")
+	check(plan != MusicFX.variants(456,notes,holds),"Different songs can use different FX orders")
+	var previous := [-1,-1]
+	for i in 48:
+		var kind := int(i % 3 == 0)
+		check(plan[i*24] != previous[kind],"Consecutive effects of the same kind vary")
+		previous[kind] = plan[i*24]
+
 func _run():
 	# Run in a scratch project with a separate user directory.
 	if not OS.get_user_data_dir().begins_with(ProjectSettings.globalize_path("res://")):
@@ -129,6 +295,7 @@ func _run():
 		quit(1)
 		return
 	g=preload("res://main.tscn").instantiate()
+	check_fx_sequence()
 	root.add_child(g)
 	g.set_process(false)
 	g._stop_analysis()
@@ -157,7 +324,10 @@ func _run():
 	g.data.bpm_changes=[{"tick":12,"bpm":180},{"tick":36,"bpm":90},{"tick":60,"bpm":120}]
 	g.catalog[g.track].chart=g.data
 	g.catalog[g.track].erase("revisions")
+	g.settings.fx_audio.select(MusicFX.Mode.OFF)
 	check_effect_test()
+	check_fx_styles()
+	var bus := AudioServer.get_bus_index(&"MusicFX")
 	var key: String=g.record_key()
 	g.config.set_value("scores",key,313000)
 	g.lane_mode=2
@@ -166,14 +336,16 @@ func _run():
 	g.visual_ms=-15
 	g.data.tint="801080"
 	g.start()
+	check(g.music.bus == &"MusicFX" and g.preview.bus != &"MusicFX","Only gameplay music uses the FX bus")
 	check(g._recording() and not g.mode_label.text.contains("UNRANKED"),"Song effects do not disable ranked play")
 	g.music.stop()
 	g.lead_in=0
 	g.audio_done=true
 	step(1.034)
 	var order: Array=g.run.layout.duplicate()
-	g.set_lane(4,true)
 	g.set_lane(order[0],true)
+	check(not AudioServer.is_bus_effect_enabled(bus,0),"Regular hits leave filters off")
+	g.set_lane(4,true)
 	var tap: ColorRect = g.effects.crosses[order[0]]
 	var hold: ColorRect = g.effects.crosses[4]
 	check(not tap.visible and not hold.visible and not g.effects.sparks.is_empty(),
@@ -181,13 +353,22 @@ func _run():
 	check(g.effects.sustain.has(4) and g.board.get_node("Beam0").texture == g.normal_beam,
 		"Ranked hold uses the original glow and lane beam")
 	step(1.115)
+	check(AudioServer.is_bus_effect_enabled(bus,0) and AudioServer.get_bus_effect(bus,0).cutoff_hz < 1500,
+		"Left FX hold cuts high frequencies")
 	g.set_lane(order[0],false)
+	g.music_fx.hit(5,false,g.clock,120)
+	step(1.155)
+	check(AudioServer.is_bus_effect_enabled(bus,0) and AudioServer.is_bus_effect_enabled(bus,1)
+		and AudioServer.get_bus_effect(bus,1).cutoff_hz > 400,"Both FX filters can overlap")
 	step(1.7)
+	check(AudioServer.is_bus_effect_enabled(bus,0) and not AudioServer.is_bus_effect_enabled(bus,1),
+		"Tap expires independently of held FX")
 	g.set_lane(4,false)
 	check(not g.effects.sustain.has(4) and g.effects.flashes[4].tail,"Release ends the glow and flashes the tail")
 	g.effects._process(0.30)
 	check(g.effects.sparks.is_empty() and not g.effects.free_sparks.is_empty(),"Spent sparks return to the pool")
 	step(1.82)
+	check(not AudioServer.is_bus_effect_enabled(bus,0),"FX hold ends after key release")
 	g.set_lane(order[1],true)
 	g.set_lane(order[1],false)
 	step(2.18)
@@ -197,7 +378,9 @@ func _run():
 	step(3.023)
 	g.set_lane(5,true)
 	g.set_lane(5,false)
+	check(AudioServer.is_bus_effect_enabled(bus,1),"Right FX tap survives keyup")
 	step(7.0)
+	check(not AudioServer.is_bus_effect_enabled(bus,1),"No FX left on results")
 	check(g.state==g.RESULT,"Manual result")
 	var counts: Array=g.counts.duplicate()
 	var expected: int=g.score()
@@ -207,6 +390,7 @@ func _run():
 	check(counts[4]==1 and counts[0]>=3 and combo==3,"Mixed grades, combo and hold")
 	var disk := ConfigFile.new()
 	check(disk.load("user://records.cfg")==OK,"Load saved scores")
+	check(disk.get_value("play","fx_audio_mode") == MusicFX.Mode.FILTERS,"FX audio setting saved")
 	g.config=disk
 	g.menu()
 	g._stop_analysis()
@@ -248,9 +432,11 @@ func _run():
 	g.begin_resume()
 	g.resume_game()
 	step(1.22)
+	check(AudioServer.is_bus_effect_enabled(bus,0),"Replay FX survives pause and resume")
 	check(g.held[4] and not g.held[order[0]],"Reproduce keyup")
 	check(g.get_node("Game/Left/BPM").text.contains("5.55×"),"Tempo changes use the recorded speed")
 	g.start()
+	check(not AudioServer.is_bus_effect_enabled(bus,0),"Restart clears the previous FX hold")
 	g.music.stop()
 	g.audio_done=true
 	g.lead_in=0
@@ -270,6 +456,7 @@ func _run():
 	key(KEY_RIGHT)
 	check(board.page==1 and board.items[3].score==123456,"Sort and keyboard paging")
 	key(KEY_ESCAPE)
+	g.settings.fx_audio.select(MusicFX.Mode.TAP_SWEEP)
 	g.open_editor()
 	var editor=g.get_node("ChartEditor")
 	editor._stop_analysis()
@@ -280,6 +467,7 @@ func _run():
 	editor.seek(1.0)
 	editor._jump_note(1)
 	check(absf(editor.play_time-1.75)<0.001,"Next note")
+	check_fx_preview(editor)
 	editor._close()
 	g._stop_analysis()
 	g.prefs_dirty=false
