@@ -16,6 +16,8 @@ var estimate := {}
 var recording := false
 var pressed_at := {}
 var take := {}
+var take_shifts := {}
+var visible_take := {}
 var take_level := 0
 var take_time := 0.0
 var record_offset_ms := 0.0
@@ -309,6 +311,7 @@ func _update_tools():
 	$ZoomIn.disabled=timeline.zoom>=3.0
 
 func _zoom(step: float):
+	if scrolling: _cancel_scroll()
 	timeline.zoom=clampf(timeline.zoom+step,1.0,3.0) if step else 1.0
 	_update_tools()
 	_refresh()
@@ -883,8 +886,7 @@ func _nudge(us: int):
 		if shifted: changes[key] = shifted
 	_batch(timeline.selection,timeline.selection,changes)
 
-func _place_free(tick: int, lane: int, tail: int, raw: float):
-	var key := Vector2i(tick,lane)
+func _fine_shift(tick: int, tail: int, raw: float) -> int:
 	var us := roundi((tempo.seconds(raw)-tempo.seconds(tick))*1e6)
 	# One fine shift applies to both ends of a hold, even across tempo changes.
 	for at in [tick,tail]:
@@ -892,6 +894,11 @@ func _place_free(tick: int, lane: int, tail: int, raw: float):
 		var low := maxi(ceili(-center*1e6),floori((tempo.seconds(at-0.5)-center)*1e6)+1)
 		var high := ceili((minf(_length(),tempo.seconds(at+0.5))-center)*1e6)-1
 		us = clampi(us,low,high)
+	return us
+
+func _place_free(tick: int, lane: int, tail: int, raw: float):
+	var key := Vector2i(tick,lane)
+	var us := _fine_shift(tick,tail,raw)
 	_batch({},{key:tail},{key:us} if us else {})
 	timeline.clear_selection()
 
@@ -1261,6 +1268,7 @@ func _process(delta):
 			_start_player()
 		_cues()
 		timeline.display(_cursor())
+		if recording: _preview_take()
 	elif scrolling:
 		var cursor := lerpf(_cursor(), destination, 1.0 - exp(-48.0 * delta))
 		if absf(destination - cursor) * timeline.scale_y < 0.2:
@@ -1696,8 +1704,11 @@ func _record(enable: bool):
 		take_level = level
 		take_time = play_time
 		take = {}
+		take_shifts = {}
+		visible_take.clear()
 		pressed_at.clear()
 		recording = true
+		timeline.set_recording(true)
 		$Record.text = "■ STOP"
 		$Record.modulate = Color("ff9588")
 		$Studio.disabled = true
@@ -1705,6 +1716,8 @@ func _record(enable: bool):
 	else:
 		for lane in pressed_at.keys(): _live(lane,false)
 		recording = false
+		visible_take.clear()
+		timeline.set_recording(false)
 		$Record.text = "REC"
 		$Record.modulate = Color.WHITE
 		$Studio.disabled = false
@@ -1712,11 +1725,30 @@ func _record(enable: bool):
 		if not take.is_empty() and take_level==level:
 			var current := play_time
 			play_time = take_time
-			_batch({},take)
+			_batch({},take,take_shifts)
 			play_time = current
 			timeline.display(_cursor())
 		take = {}
+		take_shifts = {}
 		if dirty: $Autosave.start()
+
+func _record_tick(t: float) -> int:
+	var raw := tempo.tick_at(t)
+	return roundi(raw) if timeline.free_mode else roundi(raw/timeline.stride)*int(timeline.stride)
+
+func _preview_take():
+	# Recording and selection drag are mutually exclusive. Reuse the pooled
+	# preview nodes, keeping the committed chart untouched until F8.
+	var now: float = play_time-record_offset_ms/1000.0*player.pitch_scale
+	for lane in pressed_at:
+		var press: Array = pressed_at[lane]
+		var last: int = press[0]
+		if now-press[1] >= 0.15: last = clampi(_record_tick(now),last,timeline.limit-1)
+		visible_take[Vector2i(press[0],lane)] = last
+	for key in visible_take.keys():
+		if timeline._y(visible_take[key]) > timeline.get_node("Window").size.y+24:
+			visible_take.erase(key)
+	timeline.show_move_preview(visible_take,take_shifts,true)
 
 func _live(lane: int, down: bool, event_us := -1):
 	if lane>=4 and level!=3: return
@@ -1724,17 +1756,33 @@ func _live(lane: int, down: bool, event_us := -1):
 	if player.playing:
 		t = audio_clock.at(event_us if event_us >= 0 else Time.get_ticks_usec())
 	t -= record_offset_ms/1000.0*player.pitch_scale
-	var tick := roundi(tempo.tick_at(t)/timeline.stride)*int(timeline.stride)
+	var tick := _record_tick(t)
 	if down:
-		if tick>=0 and tick<timeline.limit: pressed_at[lane] = [tick,t]
+		if tick<0 or tick>=timeline.limit or pressed_at.has(lane): return
+		var key := Vector2i(tick,lane)
+		if take.has(key) or not timeline.can_place(tick,lane,tick) or lane in patterns[level].get(tick,[]):
+			return _notice("Skipped overlap")
+		pressed_at[lane] = [tick,t]
+		if timeline.free_mode: take_shifts[key] = _fine_shift(tick,tick,tempo.tick_at(t))
+		_preview_take()
 	elif pressed_at.has(lane):
 		var start: int = pressed_at[lane][0]
-		var last := start if t-pressed_at[lane][1]<0.15 else clampi(tick,start,timeline.limit-1)
+		var first: float = pressed_at[lane][1]
+		var last := start if t-first<0.15 else clampi(tick,start,timeline.limit-1)
+		var key := Vector2i(start,lane)
 		pressed_at.erase(lane)
+		visible_take.erase(key)
+		take_shifts.erase(key)
+		_preview_take()
 		if not timeline.can_place(start,lane,last) or lane in patterns[level].get(start,[]):
 			return _notice("Skipped overlap")
 		for k in take:
 			if k.y==lane and start<=take[k] and last>=k.x: return _notice("Skipped overlap")
-		take[Vector2i(start,lane)] = last
+		take[key] = last
+		visible_take[key] = last
+		if timeline.free_mode:
+			var us := _fine_shift(start,last,tempo.tick_at(first))
+			if us: take_shifts[key] = us
+		_preview_take()
 		$Record.text = "■   %d" % take.size()
 		_notice("REC   %d" % take.size())

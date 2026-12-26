@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://ui/x_hit.gdshader" id="hit"]
+
+[sub_resource type="ShaderMaterial" id="light"]
+resource_local_to_scene = true
+shader = ExtResource("hit")
+
+[node name="XHit" type="ColorRect"]
+material = SubResource("light")
+offset_right = 232.0
+offset_bottom = 232.0
+mouse_filter = 2

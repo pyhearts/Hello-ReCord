@@ -169,16 +169,39 @@ vertical_alignment = 1
 [node name="Header" type="Label" parent="Card"]
 offset_left = 434
 offset_top = 42
-offset_right = 884
+offset_right = 565
 offset_bottom = 80
 mouse_filter = 2
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1.0000)
 theme_override_fonts/font = SubResource("body")
-theme_override_font_sizes/font_size = 20
-text = "PAUSED    /    CURRENT SCORE"
+theme_override_font_sizes/font_size = 29
+text = "PAUSED"
 horizontal_alignment = 0
 vertical_alignment = 1
 
+[node name="Health" type="Label" parent="Card"]
+offset_left = 564
+offset_top = 44
+offset_right = 668
+offset_bottom = 80
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.76,0.83,0.78,1)
+vertical_alignment = 1
+
+[node name="Record" type="Label" parent="Card"]
+visible = false
+offset_left = 676
+offset_top = 46
+offset_right = 815
+offset_bottom = 76
+pivot_offset = Vector2(69,15)
+theme_override_font_sizes/font_size = 16
+theme_override_fonts/font = SubResource("bold")
+theme_override_colors/font_color = Color(1,0.78,0.46,1)
+text = "NEW RECORD"
+horizontal_alignment = 1
+vertical_alignment = 1
 
 [node name="Points" type="Label" parent="Card"]
 offset_left = 426
@@ -512,8 +535,24 @@ mouse_filter = 2
 vertical_alignment = 1
 theme_override_colors/font_color = Color(0.816,0.98,0.447,1)
 
-[node name="TimingStats" type="Label" parent="Card"]
+[node name="Fast" type="Label" parent="Card"]
 offset_left = 432
+offset_top = 444
+offset_right = 560
+offset_bottom = 472
+theme_override_font_sizes/font_size = 15
+vertical_alignment = 1
+
+[node name="Slow" type="Label" parent="Card"]
+offset_left = 565
+offset_top = 444
+offset_right = 695
+offset_bottom = 472
+theme_override_font_sizes/font_size = 15
+vertical_alignment = 1
+
+[node name="TimingStats" type="Label" parent="Card"]
+offset_left = 706
 offset_top = 444
 offset_right = 912
 offset_bottom = 472
@@ -523,7 +562,7 @@ vertical_alignment = 1
 theme_override_colors/font_color = Color(0.68,0.77,0.74,1)
 
 [node name="Rank" type="Label" parent="Card"]
-offset_left = 730
+offset_left = 818
 offset_top = 41
 offset_right = 898
 offset_bottom = 81
@@ -541,7 +580,7 @@ offset_bottom = 41
 theme_override_font_sizes/font_size = 15
 mouse_filter = 2
 vertical_alignment = 1
-theme_override_colors/font_color = Color(0.68,0.77,0.74,1)
+theme_override_colors/font_color = Color(1,1,1,1)
 
 
 [node name="Trend" type="Control" parent="Card"]

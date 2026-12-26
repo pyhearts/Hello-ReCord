@@ -35,6 +35,35 @@ func check_health():
 		stats = RunStats.new(count)
 		for i in count: stats.add(note,2,70,70)
 		check(stats.hp > RunStats.CLEAR_HP, "All GREAT can clear %d notes" % count)
+		var full := stats.hp
+		stats.add(note,4,0,0)
+		check(full-stats.hp <= 8.0001, "Single MISS capped")
+	# The opening chord in Freedom Dive combines one tap and two FX notes.
+	var group := [note, {"lane":4,"time":1.0,"end":1.0,"raw":1.0},
+		{"lane":5,"time":1.0,"end":1.0,"raw":1.0}]
+	for order in [[3,0,0],[0,0,3],[0,3,0]]:
+		stats = RunStats.new(21,group)
+		for i in 3:
+			stats.add(group[i],order[i],Rules.WEIGHTS[order[i]],0)
+			if i<2: check(stats.hp==0,"No partial HP during chord")
+		check(stats.hp==11.2,"Chord HP ignores input order")
+	stats = RunStats.new(3)
+	stats.add(note,4,0,0,0)
+	for i in 2: stats.add({"lane":i,"time":6.0,"end":6.0,"raw":6.0},4,0,0,1)
+	check(stats.practice_target(PackedInt32Array([0,0]),PackedInt32Array([1,2]))==6.0,"Practice prioritizes repeated misses")
+
+func check_practice_holds(game):
+	game.data = {"title":"Boundaries","bpm":120,"chart_version":2,
+		"charts":[[],[],[],[[288,0,432,0],[768,2,768,0],[1296,1,1392,0]]]}
+	game.level = 3
+	game.auto = true
+	game.start()
+	game.music.stop()
+	game.state = game.RESULT
+	game._practice_section(8.0)
+	check(game.run_first==2.0 and game.run_last==16.0,"Expand both practice boundaries for crossing holds")
+	check(game.notes.size()==3 and game.notes.back().end==14.5,"Practice keeps full tails")
+	game.practice = false
 
 func check_gauge(gauge):
 	var marker = gauge.get_node("Threshold")
@@ -230,7 +259,9 @@ func _run():
 	var old_config: String = game.config.encode_to_text()
 	for level in 4:
 		game.level = level
+		var expected_length: float = game._menu_duration(game.music.stream.get_length())
 		game.start()
+		check(is_equal_approx(game.end_clock,expected_length),"Menu duration matches playable chart")
 		check(game.stats.hp == 0 and game.health.strip.get_shader_parameter("level") == 0.0, "Restart empties HP gauge")
 		game.music.stop()
 		game.lead_in = 0
@@ -251,7 +282,10 @@ func _run():
 		check(game.get_node("PauseMenu/Card/Detail").visible,"Result detail")
 		game.get_node("PauseMenu/Card/Detail").hide()
 	game._practice_section(35)
-	check(game.practice and not game.auto and game.run_first==32 and game.run_last==40,"Practice section")
+	check(game.practice and not game.auto and game.run_first<=32 and game.run_last>=40,"Practice includes lead-in and exit")
+	for boundary in [game.run_first,game.run_last]:
+		var bars: float = game.song_tempo.tick_at(boundary)/Store.TICKS_PER_BAR
+		check(is_equal_approx(bars,roundf(bars)),"Practice aligns to measures")
 	game.lead_in = 0
 	game.music.stop()
 	game.audio_done = true
@@ -259,6 +293,7 @@ func _run():
 	check(game.state==game.RESULT and game.config.encode_to_text()==old_config,"No practice record")
 	check(game.stats.hp == 0 and game.get_node("PauseMenu/Card/Header").text.begins_with("FAILED"),"Zero HP fails at the end")
 	game.practice = false
+	check_practice_holds(game)
 	check_tempo_scroll(game)
 	game.data = {"title":"Trial","bpm":222,"offset_ms":1000,"divisions":[8,8,8,16],"charts":["","","","[03]0"]}
 	game.level = 3
@@ -314,6 +349,25 @@ func _run():
 	check(editor.endings[0].get(Vector2i(24,3),0)==96,"Recorded hold")
 	editor.undo()
 	check(not editor.endings[0].has(Vector2i(24,3)),"Undo entire recording")
+	editor.timeline.free_mode = true
+	editor.record_offset_ms = 0
+	editor.seek(editor.tempo.seconds(53.25))
+	editor._record(true)
+	editor.player.stop()
+	editor._live(2,true)
+	var preview = editor.timeline.get_node("Window/MovePreview")
+	check(preview.visible and preview.get_node("Bars").get_child_count()>0,"Key down previews before commit")
+	editor._live(2,false)
+	check(not editor.patterns[0].has(53),"Live preview does not edit the original chart")
+	editor._record(false)
+	var recorded := Vector2i(53,2)
+	var us: int = editor.shifts[0].get(recorded,0)
+	check(not preview.visible and us>0 and absf(editor.tempo.seconds(53)+us/1e6-editor.play_time)<0.000001,"Free recording retains sub-tick timing")
+	editor.undo()
+	check(not editor.shifts[0].has(recorded) and not editor.patterns[0].has(53),"Free take undoes atomically")
+	editor.redo()
+	check(editor.shifts[0].get(recorded,0)==us,"Redo restores free recording timing")
+	editor.undo()
 	editor.dirty = false
 	editor._close()
 	game._stop_analysis()

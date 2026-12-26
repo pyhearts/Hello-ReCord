@@ -2,15 +2,24 @@ extends Node2D
 
 const SPARK = preload("res://ui/spark.tscn")
 const MAX_SPARKS := 112
+const PARTICLES := [8, 5, 3, 1, 0]
 var sparks: Array = []
 var free_sparks: Array = []
+const X_HIT = preload("res://ui/x_hit.tscn")
+const X_SECONDS := 0.260
+const PREVIEW_HOLD_SECONDS := 0.100
+var x_mode := false
+var previewing := false
+var crosses: Array[ColorRect] = []
 var flashes := {}
 var strength := 1.0
 var combo_time := 0.0
 var sustain := {}
 var beat := 0.0
+const POWER := [1.0, 0.78, 0.52, 0.36, 0.75]
 
 func reset():
+	for cross_light in crosses: cross_light.hide()
 	for item in sparks:
 		item.node.hide()
 		free_sparks.append(item.node)
@@ -20,13 +29,69 @@ func reset():
 	combo_time = 0.0
 	queue_redraw()
 
-func flash(lane: int, rect: Rect2, y: float, color: Color, miss: bool, combo: int):
+func prepare_crosses(accent: Color):
+	while crosses.size() < 6:
+		var light: ColorRect = X_HIT.instantiate()
+		add_child(light)
+		light.hide()
+		light.material.set_shader_parameter("lane_seed",float(crosses.size()))
+		crosses.append(light)
+	for light in crosses:
+		light.material.set_shader_parameter("accent",accent)
+
+func preview_is_tap(lane: int) -> bool:
+	return previewing and flashes.has(lane) and (1.0 - flashes[lane].life) * X_SECONDS < PREVIEW_HOLD_SECONDS
+
+func _update_cross(lane: int):
+	var light := crosses[lane]
+	var hit: Dictionary = flashes.get(lane,{})
+	var size_factor := 1.08 if lane >= 4 else 1.0
+	var pos: Vector2
+	var age := 0.0
+	var pulse := -1.0
+	var power: float
+	if sustain.has(lane) and not preview_is_tap(lane):
+		pos = sustain[lane]
+		pulse = fposmod(beat * 10.0, 1.0)
+		var swell := 0.5 + 0.5 * cos(pulse * TAU)
+		power = 0.95 + 0.12 * swell
+		size_factor *= 0.86 + 0.14 * swell
+	elif not hit.is_empty() and not hit.miss:
+		pos = hit.at
+		age = (1.0 - hit.life) * X_SECONDS
+		power = hit.power
+		size_factor *= 0.76 + 0.24 * minf(power,1.0)
+	else:
+		light.hide()
+		return
+	light.scale = Vector2.ONE * size_factor
+	light.position = pos - light.size * (0.5 * size_factor)
+	light.modulate.a = minf(1.0, power * strength)
+	light.material.set_shader_parameter("age",age)
+	light.material.set_shader_parameter("pulse",pulse)
+	light.show()
+
+func flash(lane: int, rect: Rect2, y: float, color: Color, grade: int, combo: int, at: float, tail: bool):
 	if strength <= 0: return
 	var origin := Vector2(rect.get_center().x,y)
-	flashes[lane] = {"at":origin,"size":rect.size.x,"color":color,"life":1.0}
+	var power: float = POWER[grade]
+	var matched := false
+	if grade <= 1:
+		for other in flashes:
+			var f: Dictionary = flashes[other]
+			if other != lane and f.precise and absf(f.time-at)<0.000001:
+				f.power = maxf(f.power,1.16)
+				matched = true
+	flashes[lane] = {"at":origin,"size":rect.size.x,"color":color,"life":1.0,
+		"precise":grade<=1,"power":1.16 if matched else power,"time":at,
+		"miss":grade==4,"tail":tail,"decay":5.0 if grade==4 else 10.0 if grade>=2 else 6.5}
 	if combo > 0 and combo % 100 == 0: combo_time = 0.35
-	if miss: return
-	for i in (10 if lane >= 4 else 7):
+	if x_mode:
+		if grade != 4: flashes[lane].decay = 1.0 / X_SECONDS
+		_update_cross(lane)
+		return
+	if grade == 4: return
+	for i in (PARTICLES[grade] + int(lane >= 4)*2 + int(matched)*2):
 		if sparks.size() >= MAX_SPARKS: break
 		var node: ColorRect
 		if free_sparks.is_empty():
@@ -39,15 +104,19 @@ func flash(lane: int, rect: Rect2, y: float, color: Color, miss: bool, combo: in
 		node.position = origin + Vector2(randf_range(-0.38,0.38)*rect.size.x,-5)
 		node.rotation = randf_range(-0.45,0.45)
 		node.scale.y = randf_range(0.45,1.2)
-		sparks.append({"node":node,"life":1.0,"v":Vector2(randf_range(-150,150),randf_range(-440,-180))})
+		var spread := 235.0 if lane >= 4 else 145.0
+		sparks.append({"node":node,"life":1.0,"v":Vector2(randf_range(-spread,spread),randf_range(-310,-130)*power)})
 
 func _process(dt):
 	if flashes.is_empty() and sparks.is_empty() and sustain.is_empty() and combo_time <= 0: return
 	beat += dt
 	combo_time = maxf(0,combo_time-dt)
 	for lane in flashes.keys():
-		flashes[lane].life -= dt*6.5
+		flashes[lane].life -= dt*flashes[lane].decay
 		if flashes[lane].life <= 0: flashes.erase(lane)
+	if x_mode:
+		for lane in crosses.size():
+			if crosses[lane].visible or sustain.has(lane): _update_cross(lane)
 	for i in range(sparks.size()-1,-1,-1):
 		var item: Dictionary = sparks[i]
 		item.life -= dt*3.8
@@ -63,14 +132,30 @@ func _process(dt):
 func _draw():
 	for lane in flashes:
 		var f: Dictionary = flashes[lane]
-		for j in 5:
-			draw_rect(Rect2(f.at.x-f.size/2,f.at.y-2-j*5,f.size,4+j*5),Color(f.color,0.21*f.life*strength))
+		var alpha: float = f.life*f.power*strength
+		var left: float = f.at.x-f.size/2
+		if f.miss:
+			draw_rect(Rect2(left,0,f.size,f.at.y),Color(f.color,0.20*alpha))
+		if x_mode: continue
+		for j in 4:
+			var h := 4.0+j*(6.0 if lane>=4 else 4.0)
+			draw_rect(Rect2(left,f.at.y+2-h,f.size,h),Color(f.color,0.21*alpha))
+		if f.precise or f.tail:
+			draw_rect(Rect2(left,f.at.y-2,f.size,3),Color(Color.WHITE,0.88*alpha))
+		if f.tail:
+			var half: float = f.size*(1.0-f.life)*0.5
+			draw_line(f.at-Vector2(half,8),f.at+Vector2(half,8),Color(f.color,alpha),3,true)
 		if lane>=4:
-			draw_rect(Rect2(0 if lane==4 else 383,0,9,f.at.y),Color(f.color,0.65*f.life*strength))
-	for pos in sustain.values():
-		for j in 5:
-			var phase := fmod(beat*2+j*0.2,1.0)
-			draw_circle(pos+Vector2(sin(phase*12+j)*24,-phase*45),2.0,Color(0.85,1,0.65,(1.0-phase)*strength))
+			draw_rect(Rect2(0 if lane==4 else 383,0,9,f.at.y),Color(f.color,0.65*alpha))
+	if not x_mode:
+		for pos in sustain.values():
+			for j in 3:
+				draw_rect(Rect2(pos.x-34,pos.y-3-j*4,68,5+j*4),Color(0.82,1,0.65,0.19*strength))
+			for j in 5:
+				var phase := fmod(beat*2+j*0.2,1.0)
+				draw_circle(pos+Vector2(sin(phase*12+j)*24,-phase*45),2.0,Color(0.85,1,0.65,(1.0-phase)*strength))
 	if combo_time > 0:
-		draw_arc(Vector2(196,190),64+80*(0.35-combo_time),0,TAU,64,Color(0.8,1,0.5,combo_time*strength),3.0,true)
+		var center: Vector2 = get_parent().get_node("Feedback").position + Vector2(192,42)
+		for angle in [0.0,PI]:
+			draw_arc(center,66+80*(0.35-combo_time),angle-0.5,angle+0.5,24,Color(0.8,1,0.5,combo_time*2*strength),3.0,true)
 

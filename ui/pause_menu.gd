@@ -27,8 +27,11 @@ func present(mark: int, cover: Texture2D, song: String, info: String,
 	var failed := mark == RunStats.FAILED
 	if is_result:
 		status = "FAILED" if failed else "CLEAR"
-	$Card/Header.text = "%s    /    HP %.1f" % [status, hp]
-	if new_record: $Card/Header.text += "    /    NEW RECORD"
+	$Card/Header.text = status
+	$Card/Health.text = "HP  %.1f" % hp
+	$Card/Record.visible = new_record
+	$Card/Record.scale = Vector2.ONE
+	$Card/Record.modulate.a = 1.0
 	$Card/Line.color = Color("ff9383") if failed else Color("d0fa72")
 	$Card/Header.add_theme_color_override("font_color", $Card/Line.color)
 	$Card/Value0.text = str(peak)
@@ -55,6 +58,9 @@ func present(mark: int, cover: Texture2D, song: String, info: String,
 		transition.tween_property(button, "modulate:a", 1.0, 0.14).from(0.0).set_delay(0.04 * button.get_index())
 	if is_result:
 		transition.tween_method(_display_points, 0, points, 0.64)
+		if new_record:
+			transition.tween_property($Card/Record,"modulate:a",1.0,0.19).from(0.0).set_delay(0.38)
+			transition.tween_property($Card/Record,"scale",Vector2.ONE,0.32).from(Vector2.ONE*0.82).set_delay(0.38).set_trans(Tween.TRANS_BACK)
 	else:
 		_display_points(points)
 
@@ -62,14 +68,20 @@ func _display_points(points: int) -> void:
 	var digits := "%07d" % points
 	$Card/Points.text = digits.left(1) + "," + digits.substr(1, 3) + "," + digits.right(3)
 
-func stats(accuracy: float, fast: int, slow: int, mean: float, diff: int, scores: PackedInt32Array, bins: PackedInt32Array, mark: int):
+func stats(accuracy: float, fast: int, slow: int, mean: float, diff: int,
+		scores: PackedInt32Array, bins: PackedInt32Array, mark: int, has_best: bool):
 	var final := mark != RunStats.NONE
 	var rank := "S+" if accuracy >= 99.5 else "S" if accuracy >= 98 else "A" if accuracy >= 95 else "B" if accuracy >= 90 else "C" if accuracy >= 80 else "D"
 	$Card/Rank.text = rank if final else ""
-	$Card/Delta.text = "PERSONAL BEST    %+d" % diff if final else ""
+	$Card/Delta.text = "VS BEST    %+d" % diff if final and has_best else ""
+	$Card/Delta.modulate = Color("d0fa72") if diff > 0 else Color("ff9988") if diff < 0 else Color("a7b4ae")
 	var achievement: String = RunStats.MARKS[mark] if mark >= RunStats.FULL_COMBO else ""
 	$Card/ResultStats.text = "ACCURACY   %.2f%%      %s" % [accuracy,achievement]
-	$Card/TimingStats.text = "FAST  %d     SLOW  %d     AVG  %+.1f ms" % [fast,slow,mean]
+	$Card/Fast.text = "FAST  %d" % fast
+	$Card/Slow.text = "SLOW  %d" % slow
+	$Card/Fast.modulate = Color("7ddfea") if fast > slow else Color("a7b4ae")
+	$Card/Slow.modulate = Color("ffbb87") if slow > fast else Color("a7b4ae")
+	$Card/TimingStats.text = "AVG  %+.1f ms" % mean
 	for i in bins.size():
 		var bar := $Card/Trend.get_child(i) as ColorRect
 		var fraction := scores[i] / (bins[i] * 100.0) if bins[i] else 0.0

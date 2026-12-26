@@ -33,9 +33,12 @@ func show_offset(seconds: float, hit_window: float, color: Color) -> void:
 	$Marker.show()
 	$Marker.modulate = color
 	$Offset.text = "%+.1f ms" % ms if ms != 0 else "0.0 ms"
-	$Fast.modulate.a = 1.0 if ms < 0 else 0.55
-	$Slow.modulate.a = 1.0 if ms > 0 else 0.55
+	_direction(ms)
 	_highlight(true)
+
+func _direction(ms: float):
+	$Fast.modulate.a = 1.0 if ms < -0.5 else 0.22
+	$Slow.modulate.a = 1.0 if ms > 0.5 else 0.22
 
 func show_miss(color: Color) -> void:
 	# A missed note has no measured timing offset.
@@ -57,8 +60,7 @@ func represent(grade: int, error: float, window: float, color: Color):
 		$Marker.position.x = (1.0+clampf(error/window,-1,1))*size.x/2-$Marker.size.x/2
 		var ms := snappedf(error * 1000.0,0.1)
 		$Offset.text = "%+.1f ms" % ms if ms != 0 else "0.0 ms"
-		$Fast.modulate.a = 1 if error < 0 else 0.55
-		$Slow.modulate.a = 1 if error > 0 else 0.55
+		_direction(ms)
 		$Marker.modulate = color
 
 func _highlight(show_marker: bool) -> void:

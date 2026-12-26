@@ -18,6 +18,8 @@ var auto := false
 var lane_mode := 0
 var audio_done := false
 var chord := {}
+var last_feedback := -INF
+var chart_ends := {}
 var free_bars := [[],[],[],[]]
 var has_fx := false
 var practice := false
@@ -51,13 +53,15 @@ const NOTE_TRAVEL_SECONDS := 590.0 / 408.0
 const RESUME_SECONDS := 3.0
 const PAPER = Color("f0ead2")
 const LIME = Color("d0fa72")
+const HIT_ACCENT = Color("36ff72")
 const LIGHT = Color("dde5b6")
 const INK = Color("14201f")
 const PANEL = Color("20302f")
 const GRAY = Color("a7b4ae")
 const WHITE = Color("f7f8ec")
-enum { MENU, PLAY, PAUSE, RESULT, EDITOR, COUNTDOWN }
+enum { MENU, PLAY, PAUSE, RESULT, EDITOR, COUNTDOWN, EFFECT_TEST }
 var testing := false
+var effect_test := false
 var test_start := 0.0
 var test_end := 0.0
 var resume_seconds := 0.0
@@ -133,6 +137,7 @@ var tint := Store.DEFAULT_TINT
 @onready var tabs = [$Menu/ChartInfo/Tab0, $Menu/ChartInfo/Tab1, $Menu/ChartInfo/Tab2, $Menu/ChartInfo/Tab3]
 @onready var tab_y: float = tabs[0].position.y
 @onready var board = $Game/Highway
+@onready var normal_beam: GradientTexture2D = $Game/Highway/Beam0.texture
 @onready var key_nodes := [$Game/Highway/Key0, $Game/Highway/Key1, $Game/Highway/Key2,
 		$Game/Highway/Key3, $Game/Highway/Key4, $Game/Highway/Key5]
 @onready var key_rest_y := key_nodes.map(func(button): return button.position.y)
@@ -339,6 +344,12 @@ func show_screen(screen):
 		reveal.tween_property(chart_info,"modulate:a",1.0,0.28).from(0.0)
 
 func menu():
+	if effect_test:
+		_set_preview_visible(false)
+		effect_test = false
+		_prepare_hit_effects()
+	else:
+		effects.reset()
 	replaying = false
 	scoreboard.selected = -1
 	practice = false
@@ -407,6 +418,8 @@ func _layout_rows(reset := false):
 			beat.modulate.a = smoothstep(0.35, 1.0, focus)
 
 func select_track(step := 0):
+	var rapid := step != 0 and selection != null and selection.is_running()
+	chart_ends.clear()
 	_stop_analysis()
 	if level_fade: level_fade.kill()
 	if preview_fade: preview_fade.kill()
@@ -454,7 +467,6 @@ func select_track(step := 0):
 		if not data.get(key,"").is_empty(): details.append(data[key])
 	$Menu/Artist.text = "   /   ".join(details)
 	deck.get_node("Catalog").text = "HRC    /    %03d" % (track+1)
-	deck.get_node("Metadata").text = "%s      /      %s BPM      /      %s" % [data.get("genre","CUSTOM"),String.num(data.bpm,4),duration(length)]
 	level = preferred_level
 	if Store.count(data,level)==0:
 		for i in 4:
@@ -463,9 +475,9 @@ func select_track(step := 0):
 				break
 	if selection: selection.kill()
 	selection = motion()
-	selection.tween_property(deck,"position:x",deck_x,0.33).from(deck_x-20)
-	selection.tween_property(deck,"modulate:a",1.0,0.25).from(0.35)
-	selection.tween_method(update_tint,tint,Color.from_string(data.get("tint",""),Store.DEFAULT_TINT),0.43)
+	selection.tween_property(deck,"position:x",deck_x,0.12 if rapid else 0.28).from(deck_x-(5 if rapid else 18))
+	selection.tween_property(deck,"modulate:a",1.0,0.10 if rapid else 0.22).from(0.82 if rapid else 0.42)
+	selection.tween_method(update_tint,tint,Color.from_string(data.get("tint",""),Store.DEFAULT_TINT),0.17 if rapid else 0.35)
 	if step:
 		scroll_goal += step
 	else:
@@ -526,6 +538,28 @@ func update_tint(color):
 	tint = color
 	stage.set_shader_parameter("tint",tint)
 
+func _finish_time(last: float, length: float, adjust: float, section: bool) -> float:
+	var deadline := last + maxf(0,adjust) + HIT_WINDOW
+	if section: return maxf(minf(length,last+1.0),deadline)
+	return last+3.0 if length-last > 15.0 else maxf(length,deadline)
+
+func _menu_duration(length: float) -> float:
+	if not chart_ends.has(level):
+		var tempo := Tempo.new(data.bpm,data.get("offset_ms",0)/1000.0,data.get("bpm_changes",[]))
+		var pattern := Store.decode(data,level)
+		var tails := Store.holds(data,level)
+		var shifts := Store.shifts(data,level)
+		var last := 0.0
+		for tick in pattern:
+			for lane in pattern[tick]:
+				var key := Vector2i(tick,lane)
+				var shift := float(shifts.get(key,0))/1e6
+				var head := tempo.seconds(tick) + shift
+				if head < -0.000001 or head >= length-0.000001: continue
+				last = maxf(last,minf(length,tempo.seconds(tails.get(key,tick))+shift))
+		chart_ends[level] = last
+	return _finish_time(chart_ends[level],length,offset_ms/1000.0,false)
+
 func refresh_settings():
 	prefs_dirty = true
 	prefs_delay = 0.4
@@ -535,7 +569,13 @@ func refresh_settings():
 	has_fx = Store.has_fx(data,level)
 	scoreboard.refresh(config,record_key())
 	var count := Store.count(data,level)
-	chart_info.get_node("Notes").text = ("%d NOTES" % count if count else "NO CHART") if music.stream else "AUDIO ERROR"
+	var info: Label = chart_info.get_node("Notes")
+	info.text = "NO CHART" if music.stream else "AUDIO ERROR"
+	if count and music.stream:
+		info.text = "%d NOTES    /    %s" % [count,duration(_menu_duration(music.stream.get_length()))]
+	var mark: int = clampi(config.get_value("marks",record_key(),0),0,5)
+	$Menu/ChartInfo/Difficulty.text = RunStats.MARKS[mark] if mark else ""
+	$Menu/ChartInfo/Difficulty.modulate = LIME if mark >= RunStats.CLEAR else GRAY
 	$Menu/Start.modulate.a = 1.0 if count and music.stream else 0.35
 	$Menu/FxTag.visible = has_fx
 	$Menu/Fx.visible = has_fx
@@ -546,7 +586,7 @@ func refresh_settings():
 		var best_mark: int = config.get_value("marks",_revision_key(catalog[track],i),0) if available else 0
 		badge.visible = best_mark>0
 		badge.color = [GRAY,GRAY,LIGHT,Color("64d9ff"),Color("ffbb73"),WHITE][clampi(best_mark,0,5)]
-		tab.modulate.a = 1.0 if available else 0.44
+		tab.modulate.a = 1.0 if available else 0.28
 		var rating := Store.rating(data,i)
 		var suffix := "  %d" % rating if rating else ""
 		tab.get_node("Name").text = (LEVELS[i] if i < 3 else "SC") + (suffix if available else "  —")
@@ -592,7 +632,7 @@ func menu_frame(delta):
 				row.get_node("Beat"+str(j)).scale.y = 0.15 + 1.5 * bars[j]
 	for i in 4:
 		var tab = tabs[i]
-		var lift = 5.0 if i == level or hover == tab else 0.0
+		var lift = 2.0 if i == level or (hover == tab and tab.modulate.a == 1.0) else 0.0
 		tab.position.y = lerpf(tab.position.y,tab_y-lift,blend)
 	$Menu/Start.position.x = lerpf($Menu/Start.position.x,943 if hover==$Menu/Start else 961,blend)
 	$Menu/Start/Arrow.position.x = 269+4*sin(pulse*0.5)
@@ -619,6 +659,7 @@ func _test_chart(snapshot: Dictionary, difficulty_index: int, first: float, last
 func _return_to_editor():
 	testing = false
 	state = EDITOR
+	effects.reset()
 	music.stop()
 	music.stream_paused = false
 	$Game.hide()
@@ -637,7 +678,64 @@ func _watch(id: String):
 	start()
 
 func _recording() -> bool:
-	return not (replaying or auto or testing or practice)
+	return not (replaying or auto or testing or practice or effect_test)
+
+func _set_preview_visible(show_preview: bool):
+	reset_keys()
+	effects.reset()
+	effects.previewing = show_preview
+	_update_key_visuals(1.0)
+	$Game/EffectTest.visible = show_preview
+	$Game/Left.visible = not show_preview
+	$Game/Right.visible = not show_preview
+	health.visible = not show_preview
+	note_area.visible = not show_preview
+	board.get_node("Feedback").visible = not show_preview
+	timing.visible = not show_preview and timing.opacity > 0
+
+func _prepare_hit_effects():
+	effects.x_mode = effect_test
+	effects.strength = settings.fx.value / 100.0
+	var beam := normal_beam
+	if effect_test:
+		effects.prepare_crosses(HIT_ACCENT)
+		$Game/EffectTest/Emblem.material.set_shader_parameter("accent",HIT_ACCENT)
+		if effects.strength <= 0: effects.strength = 0.85
+		beam = normal_beam.duplicate()
+		beam.gradient = Gradient.new()
+		beam.gradient.colors = PackedColorArray([Color(HIT_ACCENT,0.0),Color(HIT_ACCENT,0.47)])
+	for i in 4:
+		board.get_node("Beam"+str(i)).texture = beam
+
+func _open_effect_test():
+	state = EFFECT_TEST
+	effect_test = true
+	preview.stop()
+	$Menu.hide()
+	$Game/Countdown.hide()
+	$Game.show()
+	_set_preview_visible(true)
+	_prepare_hit_effects()
+	for i in [4,5]: key_nodes[i].modulate.a = 1.0
+	var playable := not catalog.is_empty() and music.stream != null and Store.count(data,level) > 0
+	$Game/EffectTest/Play.visible = playable
+	$Game/EffectTest/Track.visible = playable
+	if playable:
+		$Game/EffectTest/Track.text = data.title
+		var shortcut := "TAB" if KEY_ENTER in bindings else "ENTER"
+		$Game/EffectTest/Play.text = shortcut + ("     Auto play" if auto else "     Play track")
+	show_screen($Game)
+
+func _preview_lane(lane: int, down: bool):
+	_show_key(lane,down)
+	var rect: Rect2 = key_nodes[lane].get_rect()
+	if down:
+		effects.sustain[lane] = Vector2(rect.get_center().x,strike_y)
+	else:
+		effects.sustain.erase(lane)
+		# Continue the original contraction for taps, restart it after a hold.
+		if effects.preview_is_tap(lane): return
+	effects.flash(lane,rect,strike_y,LIME,0,0,Time.get_ticks_usec()/1e6,not down)
 
 func _play_events():
 	while run.cursor<run.events.size():
@@ -655,9 +753,11 @@ func _play_events():
 
 func start():
 	if (not testing and catalog.is_empty()) or not music.stream or Store.count(data,level)==0: return
+	if state == EFFECT_TEST: _set_preview_visible(false)
 	state = PLAY
 	audio_done = false
 	chord.clear()
+	last_feedback = -INF
 	effects.reset()
 	$PauseMenu/Card/Detail.hide()
 	has_fx = Store.has_fx(data,level)
@@ -672,6 +772,7 @@ func start():
 		run.speed=speed
 	mode_label.text = ("REPLAY   /   UNRANKED" if replaying else "AUTO   /   UNRANKED" if auto else "PRACTICE   /   UNRANKED" if practice else "")
 	if replaying: mode_label.text+="\nSPACE   Pause     R   Restart     Q   Back"
+	if effect_test: mode_label.text = "X TEST   /   UNRANKED" + ("   /   AUTO" if auto else "")
 	if run.mode: mode_label.text += "\n" + ["","MIRROR","RANDOM"][run.mode]
 	$Game/Countdown.hide()
 	preview.stop()
@@ -719,9 +820,8 @@ func start():
 	if notes.is_empty() and not testing:
 		menu()
 		return
-	end_clock = maxf(chart_end + maxf(0,run.offset/1000.0) + HIT_WINDOW,run_last)
-	if testing or practice: end_clock = maxf(minf(run_last,chart_end+1.0),chart_end+maxf(0,run.offset/1000.0)+HIT_WINDOW)
-	elif run_last-chart_end>15.0: end_clock = chart_end+3.0
+	end_clock = _finish_time(chart_end,run_last,run.offset/1000.0,testing or practice)
+	if practice: end_clock = maxf(end_clock,run_last)
 	if notes.is_empty() and testing:
 		_return_to_editor()
 		$ChartEditor.fail("There are no notes in this section.")
@@ -730,14 +830,14 @@ func start():
 		menu()
 		scoreboard.get_node("Hint").text="Incompatible replay"
 		return
-	stats = RunStats.new(notes.size())
+	stats = RunStats.new(notes.size(),notes)
 	previous_best = 0 if testing else config.get_value("scores",record_key(),0)
 	fast = 0
 	slow = 0
 	error_sum = 0.0
-	count_bins.resize(24)
+	count_bins.resize(RunStats.BIN_COUNT)
 	count_bins.fill(0)
-	score_bins.resize(24)
+	score_bins.resize(RunStats.BIN_COUNT)
 	score_bins.fill(0)
 	cursor = 0
 	points = 0
@@ -814,7 +914,18 @@ func spawn(note):
 	bar.size.x = head.size.x
 	bar.position.x = head.position.x - note_area.position.x
 	var inner_lane := lane == 1 or lane == 2
-	if not fx: bar.set_instance_shader_parameter(&"inner_lane", inner_lane)
+	if not fx:
+		bar.set_instance_shader_parameter(&"inner_lane", inner_lane)
+		bar.set_instance_shader_parameter(&"fx_overlap", false)
+	# A tap may share the FX head or sit anywhere along its hold.
+	for other in active:
+		if (other.lane >= 4) == fx: continue
+		var wide: Dictionary = note if fx else other
+		var narrow: Dictionary = other if fx else note
+		if (narrow.lane >> 1) != wide.lane-4: continue
+		if narrow.time <= wide.end + 0.000001 and narrow.end >= wide.time - 0.000001:
+			var head_bar: ColorRect = other.bar if fx else bar
+			head_bar.set_instance_shader_parameter(&"fx_overlap", true)
 	if inner_lane:
 		bar.color = [Color("a3ccbc"),Color("91a7ff"),Color("bc9dff")][settings.skin.selected]
 	if note.end > note.time:
@@ -824,13 +935,13 @@ func spawn(note):
 			bar.add_child(body)
 		body.show_behind_parent = true
 		body.modulate = bar.color
-		body.color.a = 0.15 if fx else 0.32
+		body.color.a = 0.14 if fx else 0.26
 		# Keep the hold centered on its key even when its head protrudes.
 		var inset := 5 if fx else 13
 		body.size.x = key_rect.size.x - inset*2
 		body.position.x = key_rect.position.x + inset - head.position.x
 		body.get_node("Core").hide()
-		for edge in ["Left","Right"]: body.get_node(edge).color.a=0.75
+		for edge in ["Left","Right"]: body.get_node(edge).color.a=0.57
 		note.body = body
 	# Draw FX behind regular notes, including when reusing pooled bars.
 	if fx: note_area.move_child(bar, 0)
@@ -843,15 +954,18 @@ func recycle(note: Dictionary):
 	free_bars[note.pool].append(note.bar)
 	note.erase("bar")
 
-func burst(lane: int, grade := 0):
-	effects.flash(lane,key_nodes[lane].get_rect(),strike_y,GRADE_COLORS[grade],grade==4,combo)
+func burst(note: Dictionary, grade: int, final: bool):
+	var lane: int = note.lane
+	var tail := final and note.has("body") and grade != 4
+	effects.flash(lane,key_nodes[lane].get_rect(),strike_y,GRADE_COLORS[grade],grade,
+		combo if final else 0,note.end if tail else note.time,tail)
 
 func _feedback_for(note: Dictionary, grade: int, suffix: String, error: float):
 	var group: float = note.end if note.has("grade") and note.has("body") and suffix != "" else note.time
 	if not chord.has(group) or grade >= chord[group].grade:
 		chord[group] = {"grade":grade,"error":error,"label":suffix}
 	var worst: Dictionary = chord[group]
-	_flash_grade(worst.grade,worst.label)
+	_flash_grade(worst.grade,worst.label,note.get("broken_combo",0))
 	if grade == 4: timing.show_miss(GRADE_COLORS[grade])
 	else: timing.show_offset(error,HIT_WINDOW,GRADE_COLORS[grade])
 	if grade != worst.grade: timing.represent(worst.grade,worst.error,HIT_WINDOW,GRADE_COLORS[worst.grade])
@@ -862,10 +976,10 @@ func judge(note, grade, offset := 0.0, at := INF):
 	if grade == 4 and music.playing:
 		# Keep scrolling after the timing window closes, without accepting more hits.
 		if note.has("body"):
-			note.erase("grade")
-			note.bar.modulate.a = 0.55
-			note.bar.color=Color("ff8378")
-			note.body.modulate=Color("ff8378")
+			note.bar.modulate.a = 0.45
+			note.bar.color=Color("be9390")
+			note.body.modulate=Color("a78f90")
+			note.body.color.a=0.18
 			note.body.get_node("Core").hide()
 		note.missed = true
 		missed_bars.append(note)
@@ -873,35 +987,44 @@ func judge(note, grade, offset := 0.0, at := INF):
 		recycle(note)
 	counts[grade] += 1
 	var earned: int = Rules.WEIGHTS[grade]
-	stats.add(note,grade,earned,offset*1000.0)
 	if note.has("body"): effects.sustain.erase(note.lane)
 	effects.queue_redraw()
 	points += earned
 	var bin := clampi(floori((note.raw-run_first) * count_bins.size() / maxf(0.001,chart_end-run_first)),0,count_bins.size()-1)
+	stats.add(note,grade,earned,offset*1000.0,bin)
+	if grade == 4: note.erase("grade")
 	score_bins[bin] += earned
 	count_bins[bin] += 1
 	if grade < 4:
 		fast += int(offset < -0.0005)
 		slow += int(offset > 0.0005)
 		error_sum += offset * 1000.0
+	if grade == 4 and combo > 1: note.broken_combo = combo
 	combo = combo+1 if grade < 4 else 0
 	peak = maxi(peak,combo)
 	_feedback_for(note,grade,"  HOLD" if note.has("body") and grade<4 else "",offset)
-	burst(note.lane,grade)
+	burst(note,grade,true)
 	update_score()
 
 const GRADE_COLORS = [LIME,WHITE,LIGHT,Color("e9b58a"),Color("ff9383")]
 
-func _flash_grade(grade: int, suffix: String):
+func _flash_grade(grade: int, suffix: String, broken := 0):
 	var popup = board.get_node("Feedback")
-	popup.get_node("Combo").text = str(combo) if combo > 1 else ""
-	popup.get_node("Judge").text = GRADES[grade] + suffix
-	var grade_color: Color = GRADE_COLORS[grade]
-	popup.get_node("Judge").add_theme_color_override("font_color",grade_color)
+	var digits: Label = popup.get_node("Combo")
+	var label: Label = popup.get_node("Judge")
+	var rapid := clock-last_feedback < 0.115
+	last_feedback = clock
+	var milestone := combo > 0 and combo % 100 == 0
+	digits.text = str(broken) if broken else str(combo) if combo > 1 else ""
+	digits.modulate = GRADE_COLORS[4] if broken else LIME if milestone else Color.WHITE
+	label.text = GRADES[grade] + suffix
+	label.add_theme_color_override("font_color",GRADE_COLORS[grade])
 	if feedback: feedback.kill()
 	feedback = motion()
-	popup.modulate.a = 0.84
-	feedback.tween_property(popup,"scale",Vector2.ONE,0.12).from(Vector2.ONE*1.05)
+	popup.modulate.a = 0.91
+	feedback.tween_property(digits,"scale",Vector2.ONE,0.12).from(Vector2.ONE*(1.13 if milestone else 1.025 if rapid else 1.065))
+	feedback.tween_property(label,"scale",Vector2.ONE,0.09).from(Vector2.ONE*(1.008 if rapid else 1.045))
+	if broken: feedback.tween_property(digits,"modulate:a",0.0,0.17).set_delay(0.06)
 	feedback.tween_property(popup,"modulate:a",0.0,0.18).set_delay(0.31)
 
 func song_time(event_us := -1) -> float:
@@ -949,7 +1072,7 @@ func _begin_hold(target: Dictionary, grade: int, offset: float):
 	var lane: int=target.lane
 	target.grade = grade
 	target.offset = offset
-	target.body.color.a = 0.29 if lane >= 4 else 0.54
+	target.body.color.a = 0.40 if lane >= 4 else 0.64
 	target.body.get_node("Core").show()
 	target.body.modulate=target.bar.color.lerp(Color.WHITE,0.32)
 	for edge in ["Left","Right"]: target.body.get_node(edge).color.a=1.0
@@ -957,7 +1080,7 @@ func _begin_hold(target: Dictionary, grade: int, offset: float):
 	if not chord.has(target.time) or grade >= chord[target.time].grade:
 		chord[target.time] = {"grade":grade,"error":offset,"label":""}
 	_flash_grade(chord[target.time].grade,"")
-	burst(lane,grade)
+	burst(target,grade,false)
 
 func release_hold(lane: int, now: float):
 	for note in active:
@@ -1003,6 +1126,9 @@ func _process(delta):
 	if analysis and not analysis.thread.is_alive(): _finish_analysis()
 	if state == MENU:
 		menu_frame(delta)
+		return
+	if state == EFFECT_TEST:
+		update_keys(delta)
 		return
 	if state == COUNTDOWN:
 		resume_seconds = maxf(0.0, resume_seconds - delta)
@@ -1086,7 +1212,7 @@ func show_panel(mark := RunStats.NONE, new_record := false):
 			_difficulty_name() + "    /    %s BPM" % String.num(data.bpm,4), score(), peak, counts, stats.hp, new_record)
 	var hits: int = cursor - active.size() - counts[4]
 	$PauseMenu.stats(accuracy(),fast,slow,error_sum / maxi(1,hits),score()-previous_best,
-			score_bins,count_bins,mark)
+			score_bins,count_bins,mark,previous_best > 0)
 
 func finish():
 	state = RESULT
@@ -1104,6 +1230,8 @@ func finish():
 		RunStats.record(config,record_key(),mark,accuracy(),peak)
 		_save_preferences()
 	show_panel(mark,new_record)
+	if not ranked: $PauseMenu/Card/Delta.modulate = GRAY
+	elif not saved or prefs_dirty: $PauseMenu/Card/Delta.modulate = Color("ff9988")
 	if replaying:
 		$PauseMenu/Card/Delta.text = "REPLAY   /   UNRANKED"
 		$PauseMenu/Card/Practice.hide()
@@ -1112,6 +1240,7 @@ func finish():
 		$PauseMenu/Card/Delta.text = "Save failed" if prefs_dirty else "Score only   /   Replay save failed"
 	elif not ranked:
 		$PauseMenu/Card/Delta.text = "AUTO   /   UNRANKED" if auto else "PRACTICE   /   UNRANKED"
+		if effect_test: $PauseMenu/Card/Delta.text = "X TEST   /   UNRANKED"
 
 func _inspect():
 	var hits: int = notes.size()-counts[4]
@@ -1136,12 +1265,34 @@ func _pick_section(event):
 
 func _practice_section(at := -1.0):
 	if replaying or state != RESULT: return
-	if at < 0: at = stats.worst_time
+	if at < 0: at = stats.practice_target(score_bins,count_bins)
 	practice = true
 	auto = false
 	$Menu/Mode.hide()
-	practice_from = maxf(0,at-3.0)
-	practice_to = minf(music.stream.get_length(),at+5.0)
+	var bar := Store.TICKS_PER_BAR
+	var length := music.stream.get_length()
+	var first := floori(song_tempo.tick_at(at-3.0)/bar)*bar
+	var last := ceili(song_tempo.tick_at(at+5.0)/bar)*bar
+	# Expand to complete measures, including holds that cross either edge.
+	# Read the full chart even when practising again from a section result.
+	var holds := Store.holds(data,level)
+	var shifts := Store.shifts(data,level)
+	var spans := []
+	for key in holds:
+		var shift := float(shifts.get(key,0))/1e6
+		spans.append([song_tempo.seconds(key.x)+shift,song_tempo.seconds(holds[key])+shift])
+	spans.sort_custom(func(a,b): return a[1]>b[1])
+	for span in spans:
+		var start_time := song_tempo.seconds(first)
+		if span[0] < start_time-0.000001 and span[1] > start_time+0.000001:
+			first = floori(song_tempo.tick_at(span[0])/bar)*bar
+	spans.sort_custom(func(a,b): return a[0]<b[0])
+	for span in spans:
+		var end_time := song_tempo.seconds(last)
+		if span[0] < end_time-0.000001 and span[1] > end_time+0.000001:
+			last = ceili(song_tempo.tick_at(span[1])/bar)*bar
+	practice_from = maxf(0,song_tempo.seconds(first))
+	practice_to = minf(length,song_tempo.seconds(last))
 	start()
 
 func pause_game():
@@ -1213,6 +1364,9 @@ func _notification(what):
 		$ChartEditor.request_quit()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and state in [PLAY, COUNTDOWN]:
 		pause_game()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == EFFECT_TEST:
+		reset_keys()
+		effects.reset()
 
 func reset_keys():
 	held.fill(false)
@@ -1220,8 +1374,11 @@ func reset_keys():
 	fallback_down = false
 
 func set_lane(i, down, event_us := -1):
-	if replaying or auto or (i >= 4 and not has_fx): return
 	if held[i] == down: return
+	if state == EFFECT_TEST:
+		_preview_lane(i,down)
+		return
+	if replaying or auto or (i >= 4 and not has_fx): return
 	var now := song_time(event_us)
 	if _recording(): run.add(now,Replay.KEY_DOWN_EVENT if down else Replay.KEY_UP_EVENT,i)
 	_show_key(i,down)
@@ -1244,7 +1401,7 @@ func set_alt(down, event_us := -1):
 	set_lane(5,alt_down or fallback_down,event_us)
 
 func play_key(event: InputEventKey, received_us: int):
-	if auto: return
+	if auto and state != EFFECT_TEST: return
 	var key = event.keycode
 	var physical = event.physical_keycode
 	if bindings[5] == KEY_ALT and KEY_ALT in [key,physical,event.key_label]:
@@ -1261,7 +1418,7 @@ func play_key(event: InputEventKey, received_us: int):
 func update_keys(delta):
 	# A modifier can be visible to Input even if the window missed its key event.
 	var alt = Input.is_physical_key_pressed(KEY_ALT) or Input.is_key_pressed(KEY_ALT)
-	if not replaying and not auto and level == 3 and bindings[5] == KEY_ALT and alt != alt_down: set_alt(alt)
+	if (state == EFFECT_TEST or (not replaying and not auto and level == 3)) and bindings[5] == KEY_ALT and alt != alt_down: set_alt(alt)
 	_update_key_visuals(delta)
 
 func _update_key_visuals(delta: float):
@@ -1295,6 +1452,17 @@ func move_track(step: int):
 func _input(event):
 	var received_us := Time.get_ticks_usec()
 	if state == EDITOR: return
+	if state == EFFECT_TEST:
+		if event is InputEventKey:
+			get_viewport().set_input_as_handled()
+			if event.echo: return
+			if event.keycode == KEY_ESCAPE:
+				if event.pressed: menu()
+			elif event.keycode == KEY_TAB or (event.keycode in [KEY_ENTER,KEY_KP_ENTER] and not event.keycode in bindings):
+				if event.pressed: start()
+			else:
+				play_key(event,received_us)
+		return
 	if state==MENU and $Menu/Keyboard.visible:
 		if event is InputEventKey:
 			if event.pressed and not event.echo and event.keycode in [KEY_ESCAPE,KEY_F1]:
@@ -1331,6 +1499,12 @@ func _input(event):
 	if state == MENU:
 		if event is InputEventKey and event.pressed:
 			if event.echo and event.keycode not in [KEY_UP,KEY_DOWN,KEY_MINUS,KEY_PLUS,KEY_EQUAL]:
+				get_viewport().set_input_as_handled()
+				return
+			if event.ctrl_pressed and event.keycode in [KEY_T,KEY_M]:
+				var other := KEY_M if event.keycode == KEY_T else KEY_T
+				if Input.is_key_pressed(other) or Input.is_physical_key_pressed(other):
+					_open_effect_test()
 				get_viewport().set_input_as_handled()
 				return
 			if not catalog.is_empty() and scoreboard.handle(event.keycode):

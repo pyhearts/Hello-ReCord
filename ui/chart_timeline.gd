@@ -12,7 +12,7 @@ signal seek_onset(seconds: float)
 signal move_selection(ticks: int, columns: int)
 signal preview_move(ticks: int, columns: int)
 const ORDER = [4,0,1,2,3,5]
-const SELECTED = Color("64d9ff")
+const SELECTED = Color("52deff")
 var selection := {}
 var selecting := false
 var moving := false
@@ -44,6 +44,8 @@ const COLORS = [Color("f0ead2"), Color("a3ccbc"), Color("a3ccbc"), Color("f0ead2
 @onready var lanes := [$Lane0, $Lane1, $Lane2, $Lane3, $Lane4, $Lane5]
 @onready var rounded_material: Material = $Window/Ghost.material
 @onready var baseline: float = $Window/Playhead.position.y + 1
+@onready var edit_baseline := baseline
+var recording := false
 var notes: Dictionary
 var tails: Dictionary
 var shifts := {}
@@ -322,6 +324,11 @@ func _bar_position(bar: Control, tick: int, lane: int, timing := shifts):
 	bar.size = Vector2(track.size.x - 4, 16)
 	bar.scale.y = height / 16.0
 	bar.color = _note_color(tick,lane)
+	var selected := selection.has(Vector2i(tick,lane))
+	var highlight: ColorRect = bar.get_node("Highlight")
+	highlight.color = Color.WHITE if selected else Color(1,1,1,0.75)
+	highlight.offset_bottom = 5.0 if selected else 4.0
+	if lane < 4: bar.set_instance_shader_parameter(&"selected",selected)
 	if tail_at(tick, lane) >= limit: bar.color = Color("ff857c")
 
 func display(cursor: float):
@@ -523,6 +530,14 @@ func _move_delta(pos: Vector2) -> Vector2i:
 	var step := 1 if free_drag else stride
 	return Vector2i(roundi(travel / (step * scale_y)) * step, ORDER.find(lane) - ORDER.find(drag_lane))
 
+func set_recording(enabled: bool):
+	recording = enabled
+	# Leave space below the playhead to see the notes just recorded.
+	baseline = roundf($Window.size.y*0.60) if enabled else edit_baseline
+	$Window/Playhead.position.y = baseline-1
+	$Window/MovePreview.hide()
+	display(playhead)
+
 func show_move_preview(targets: Dictionary, timing: Dictionary, valid: bool):
 	var preview := $Window/MovePreview
 	preview.position.y = 0
@@ -547,6 +562,7 @@ func show_move_preview(targets: Dictionary, timing: Dictionary, valid: bool):
 func _hover(pos: Vector2, alt := Input.is_key_pressed(KEY_ALT)):
 	$Window/Ghost.hide()
 	$Window/DragBody.hide()
+	if recording: return
 	_highlight(_marker_at(pos) if drag_lane < 0 else null)
 	if moving:
 		mouse_default_cursor_shape = CURSOR_MOVE
@@ -579,6 +595,7 @@ func _hover(pos: Vector2, alt := Input.is_key_pressed(KEY_ALT)):
 			$Window/DragBody.show()
 		return
 	mouse_default_cursor_shape = CURSOR_ARROW
+	if not $Window.get_rect().has_point(pos): return
 	if hovered:
 		mouse_default_cursor_shape = CURSOR_POINTING_HAND
 		return
@@ -589,9 +606,10 @@ func _hover(pos: Vector2, alt := Input.is_key_pressed(KEY_ALT)):
 	if selection.has(Vector2i(tick,lane)):
 		mouse_default_cursor_shape = CURSOR_MOVE
 		return
-	if can_place(tick, lane, tick) and not _has_note(tick, lane):
+	if not _has_note(tick, lane):
 		_bar_position($Window/Ghost, tick, lane)
 		if free: $Window/Ghost.position.y = pos.y-_bar_height(tick,lane)*0.5
+		if not can_place(tick,lane,tick): $Window/Ghost.color = Color("ff615b")
 		$Window/Ghost.show()
 
 func _gui_input(event):
