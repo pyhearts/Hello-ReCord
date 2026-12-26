@@ -163,8 +163,8 @@ func check_fx_styles():
 				"Sweep cuts treble on attack")
 			g.music_fx.hit(5,false,g.clock,120)
 			step(1.095)
-			check(tap.cutoff_hz < 350 and tap.cutoff_hz < AudioServer.get_bus_effect(bus,2).cutoff_hz,
-				"Tap cuts deeper than the held filter")
+			check(AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP) and tap.cutoff_hz > AudioServer.get_bus_effect(bus,2).cutoff_hz,
+				"Tap stays lighter than the initial hold sweep")
 			step(1.18)
 			check(not AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP) and AudioServer.is_bus_effect_enabled(bus,2),
 				"Tap expires while the hold continues")
@@ -189,7 +189,7 @@ func check_fx_styles():
 		if mode == MusicFX.Mode.TAP_SWEEP:
 			step(3.015)
 			var peak := tap.cutoff_hz
-			check(peak >= 179 and peak <= 331,"Tap reaches its deep cutoff immediately after impact")
+			check(peak >= 1600 and peak <= 2500,"Tap reaches a moderate cutoff immediately after impact")
 			step(3.055)
 			check(tap.cutoff_hz > peak and tap.cutoff_hz < 20000,"Tap releases gradually")
 			step(3.095)
@@ -230,7 +230,8 @@ func check_fx_preview(editor):
 	check(not AudioServer.is_bus_effect_enabled(bus,MusicFX.SWEEP)
 		and not AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP),"Seek skips old notes")
 	preview.advance(3.015)
-	check(AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP) and tap.cutoff_hz < 350,"Editor filters FX taps")
+	check(AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP) and tap.cutoff_hz >= 1600 and tap.cutoff_hz <= 2500,
+		"Editor applies a moderate tap filter")
 	preview.advance(3.05)
 	var tap_fade := tap.cutoff_hz
 	editor.seek(3.05)
@@ -287,6 +288,81 @@ func check_fx_sequence():
 		var kind := int(i % 3 == 0)
 		check(plan[i*24] != previous[kind],"Consecutive effects of the same kind vary")
 		previous[kind] = plan[i*24]
+
+func check_depleted_replay():
+	g.auto = false
+	g.level = 3
+	g.preferred_level = 3
+	g.offset_ms = 0
+	g.data = {"title":"Survival","bpm":120,"offset_ms":1000,"charts":["","","","0".repeat(20)]}
+	g.catalog[g.track].chart = g.data
+	g.catalog[g.track].erase("revisions")
+	var chart_key: String = g.record_key()
+	g.start()
+	g.music.stop()
+	g.audio_done = true
+	g.lead_in = 0
+	g.input_time.enabled = false
+	step(g.notes[8].time + 0.16)
+	check(g.state == g.PLAY and g.stats.hp == 10,"Nine misses leave 10 HP")
+	check(not g.run.valid_for(g.notes,g.end_clock),"Reject a partial replay with HP remaining")
+	step(g.notes[15].time + 0.16)
+	check(g.state == g.RESULT and g.stats.hp == 0 and g.counts[4] == 10,
+		"Stop exactly at the lethal miss even when a frame spans multiple notes")
+	check(g.get_node("PauseMenu/Card/Header").text == "FAILED" and not g.music.playing,
+		"HP depletion ends the song with a failure")
+	var rows := Replay.rows(g.config,chart_key)
+	check(rows.size() == 1 and Replay.exists(rows[0].id),"Early failure saved once")
+	if rows.is_empty(): return
+	g.menu()
+	g._stop_analysis()
+	g._watch(rows[0].id)
+	check(g.replaying and g.state == g.PLAY and g.health.hp == 100,"Early replay starts at full HP")
+	if not g.replaying: return
+	g.music.stop()
+	g.audio_done = true
+	g.lead_in = 0
+	step(g.notes[16].time)
+	check(g.state == g.RESULT and g.stats.hp == 0 and g.counts[4] == 10,"Replay stops at the same miss")
+	check(g.config.get_value("plays",chart_key) == 1,"Replaying a failure does not record another attempt")
+	# On this chart the old 8 HP penalty allowed three more misses.
+	for i in range(10,13):
+		g.run.add(g.notes[i].time + 0.16,Replay.RESULT,i,4)
+	check(not g.run.valid_for(g.notes,g.end_clock),"New runs cannot continue after depletion")
+	var legacy_id := "1".repeat(32)
+	var file := FileAccess.open(Replay.DIR+legacy_id+".hrc",FileAccess.WRITE)
+	file.store_buffer(var_to_bytes([1,chart_key,g.run.layout,0,0,2.5,0,g.run.events]))
+	file.close()
+	g.menu()
+	g._stop_analysis()
+	g._watch(legacy_id)
+	check(g.replaying and g.state == g.PLAY,"Open a version 1 failure")
+	if not g.replaying: return
+	g.music.stop()
+	g.audio_done = true
+	g.lead_in = 0
+	step(g.notes[16].time)
+	check(g.state == g.RESULT and g.counts[4] == 13,"Play through the last recorded legacy miss")
+	# Version 2 recovered 1 HP on PERFECT, surviving the tenth miss.
+	var previous := Replay.new()
+	for i in 12:
+		previous.add(g.notes[i].time + 0.16,Replay.RESULT,i,1 if i == 1 else 4)
+	check(not previous.valid_for(g.notes,g.end_clock),"PERFECT cannot extend a new run")
+	file = FileAccess.open(Replay.DIR+legacy_id+".hrc",FileAccess.WRITE)
+	file.store_buffer(var_to_bytes([2,chart_key,g.run.layout,0,0,2.5,0,previous.events]))
+	file.close()
+	g.menu()
+	g._stop_analysis()
+	g._watch(legacy_id)
+	check(g.replaying and g.state == g.PLAY,"Open a version 2 failure")
+	if not g.replaying: return
+	g.music.stop()
+	g.audio_done = true
+	g.lead_in = 0
+	step(g.notes[10].time + 0.16)
+	check(g.stats.hp == 1 and g.state == g.PLAY,"Preserve previous recovery in version 2 recordings")
+	step(g.notes[12].time)
+	check(g.state == g.RESULT and g.counts[4] == 11,"Version 2 stops on its recorded miss")
 
 func _run():
 	# Run in a scratch project with a separate user directory.
@@ -470,6 +546,7 @@ func _run():
 	check_fx_preview(editor)
 	editor._close()
 	g._stop_analysis()
+	check_depleted_replay()
 	g.prefs_dirty=false
 	g.music.stream=null
 	g.preview.stream=null

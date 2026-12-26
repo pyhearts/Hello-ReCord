@@ -841,7 +841,7 @@ func start():
 		menu()
 		scoreboard.get_node("Hint").text="Incompatible replay"
 		return
-	stats = RunStats.new(notes.size(),notes)
+	stats = run.new_stats(notes)
 	previous_best = 0 if testing else config.get_value("scores",record_key(),0)
 	fast = 0
 	slow = 0
@@ -1023,6 +1023,11 @@ func judge(note, grade, offset := 0.0, at := INF):
 	_feedback_for(note,grade,"  HOLD" if note.has("body") and grade<4 else "",offset)
 	burst(note,grade,true)
 	update_score()
+	# Practice and test modes let the player finish the selected section.
+	# Older full replays continue to their last recorded event.
+	if stats.hp == 0 and not (testing or practice or effect_test):
+		if not replaying or run.cursor == run.events.size():
+			finish()
 
 const GRADE_COLORS = [LIME,WHITE,LIGHT,Color("e9b58a"),Color("ff9383")]
 
@@ -1076,7 +1081,9 @@ func hit(lane, now: float):
 		if not target.is_empty(): skipped.append(target)
 		target = note
 		closest = absf(diff)
-	for note in skipped: judge(note,4,0.0,now)
+	for note in skipped:
+		judge(note,4,0.0,now)
+		if state != PLAY: return
 	if target.is_empty(): return
 	var grade := Rules.grade(closest)
 	var offset: float = now - target.time
@@ -1184,11 +1191,13 @@ func _process(delta):
 	display_score = lerpf(display_score,score(),1.0-exp(-31*delta))
 	$Game/Right/Score.text = number(roundi(display_score))
 	update_keys(delta)
+	if state != PLAY: return
 	if auto and not replaying: held.fill(false)
 	while cursor < notes.size() and notes[cursor].spawn_at <= clock:
 		spawn(notes[cursor])
 		cursor += 1
 	if replaying: _play_events()
+	if state != PLAY: return
 	for note in active.duplicate():
 		if replaying:
 			position_note(note,scroll_now)
@@ -1214,6 +1223,7 @@ func _process(delta):
 			judge(note,4)
 		else:
 			position_note(note,scroll_now)
+		if state != PLAY: return
 	music_fx.advance(clock)
 	health.advance(delta)
 	for i in range(missed_bars.size()-1, -1, -1):
@@ -1225,7 +1235,6 @@ func _process(delta):
 			recycle(note)
 			missed_bars.remove_at(i)
 	if lead_in == 0 and clock >= length and cursor == notes.size() and active.is_empty():
-		music.stop()
 		if testing: _return_to_editor()
 		else: finish()
 
@@ -1237,6 +1246,7 @@ func show_panel(mark := RunStats.NONE, new_record := false):
 			score_bins,count_bins,mark,previous_best > 0)
 
 func finish():
+	music.stop()
 	music_fx.stop()
 	state = RESULT
 	$Game.hide()
@@ -1266,7 +1276,7 @@ func finish():
 		if effect_test: $PauseMenu/Card/Delta.text = "X TEST   /   UNRANKED"
 
 func _inspect():
-	var hits: int = notes.size()-counts[4]
+	var hits: int = cursor-active.size()-counts[4]
 	var names := []
 	for i in 6: names.append(settings.label(i))
 	var msg := stats.detail(hits,error_sum/maxi(1,hits),names)
@@ -1401,7 +1411,7 @@ func set_lane(i, down, event_us := -1):
 	if state == EFFECT_TEST:
 		_preview_lane(i,down)
 		return
-	if replaying or auto or (i >= 4 and not has_fx): return
+	if state != PLAY or replaying or auto or (i >= 4 and not has_fx): return
 	var now := song_time(event_us)
 	if _recording(): run.add(now,Replay.KEY_DOWN_EVENT if down else Replay.KEY_UP_EVENT,i)
 	_show_key(i,down)

@@ -3,8 +3,11 @@ extends RefCounted
 # One input stream and an authoritative judgement stream share the audio clock.
 # Outcomes remain exact even when playback skips frames or a hold spans a pause.
 const DIR := "user://replays/"
-const VERSION := 1
+const VERSION := 3
+const LEGACY_HP_STEPS := [2.0, 1.0, 0.5, -5.0, -10.0]
+const RunStats = preload("res://core/run_stats.gd")
 enum { KEY_UP_EVENT, KEY_DOWN_EVENT, HOLD, RESULT }
+var _version := VERSION
 var events: Array = []
 var cursor := 0
 var layout: Array = []
@@ -53,7 +56,7 @@ func load_run(key: String, id: String) -> bool:
 	var file := FileAccess.open(DIR+id+".hrc",FileAccess.READ)
 	if not file or file.get_length()>67108864: return false
 	var data = bytes_to_var(file.get_buffer(file.get_length()))
-	if not data is Array or data.size()!=8 or data[0]!=VERSION or data[1]!=key: return false
+	if not data is Array or data.size()!=8 or data[0] not in [1,2,VERSION] or data[1]!=key: return false
 	if not data[2] is Array or data[2].size()!=6: return false
 	for lane in 6:
 		if not lane in data[2] or not data[2][lane] is int: return false
@@ -63,6 +66,7 @@ func load_run(key: String, id: String) -> bool:
 	if not data[6] is int or data[6]<0 or data[6]>2: return false
 	if not data[5] is float or not is_finite(data[5]) or data[5]<0.59 or data[5]>5.01: return false
 	if not data[7] is Array: return false
+	_version=data[0]
 	layout=data[2]
 	offset=data[3]
 	visual=data[4]
@@ -70,6 +74,10 @@ func load_run(key: String, id: String) -> bool:
 	mode=data[6]
 	events=data[7]
 	return true
+
+func new_stats(notes: Array) -> RunStats:
+	# Validation and playback must agree on which hit ends a failed run.
+	return RunStats.new(notes.size(),notes,LEGACY_HP_STEPS if _version < 3 else RunStats.HP_STEPS)
 
 func valid_for(notes: Array, end: float) -> bool:
 	var done := {}
@@ -92,4 +100,13 @@ func valid_for(notes: Array, end: float) -> bool:
 			if starts.has(e[2]) or notes[e[2]].end<=notes[e[2]].time: return false
 			starts[e[2]]=true
 		else: done[e[2]]=true
-	return done.size()==notes.size()
+	if done.size()==notes.size(): return true
+	# A short recording must reach zero HP on its last judgement.
+	# Keep accepting complete recordings made before early failure existed.
+	if events.is_empty() or events.back()[1] != RESULT: return false
+	var stats := new_stats(notes)
+	for e in events:
+		# Version 1 used lower damage and could last past today's lethal hit.
+		if stats.hp <= 0: return _version == 1
+		if e[1] == RESULT: stats.apply_health(notes[e[2]],e[3],starts.has(e[2]))
+	return stats.hp == 0

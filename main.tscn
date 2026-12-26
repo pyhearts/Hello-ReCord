@@ -2275,7 +2275,7 @@ offset_top = 418.0
 offset_right = 280.0
 offset_bottom = 458.0
 mouse_default_cursor_shape = 2
-tooltip_text = "Tap + Sweep applies a short, deep filter on taps and a gradual sweep on holds, in play and in the editor. L/R Filters cut treble on the left and bass on the right."
+tooltip_text = "Tap + Sweep briefly softens the treble on taps and sweeps the filter on holds, in play and in the editor. L/R Filters cut treble on the left and bass on the right."
 
 [node name="FXVisualLabel" type="Label" parent="Settings/Card"]
 layout_mode = 0

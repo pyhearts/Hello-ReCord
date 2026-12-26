@@ -1,16 +1,12 @@
 extends RefCounted
 
-const CLEAR_HP := 70
-# PERFECT+, PERFECT, GREAT, GOOD, MISS. Scale to the playable note count
-# so even a short chart can fill the gauge. Long charts keep a minimum step.
-const HP_WEIGHTS := [200, 160, 100, -300, -600]
-const HP_SCALE_LIMIT := 400
-const DAMAGE_CAP := [4.0, 8.0]
-const SHORT_GAINS := [150, 125, 90]
+const MAX_HP := 100
+# PERFECT+, PERFECT, GREAT, GOOD, MISS. Fixed HP changes on every chart.
+const HP_STEPS := [1.0, 0.0, 0.0, -5.0, -10.0]
 const BIN_COUNT := 24
 enum { NONE, FAILED, CLEAR, FULL_COMBO, ALL_PERFECT, ALL_PERFECT_PLUS }
 var _hp_steps := PackedInt32Array()
-var _hp_tenths := 0
+var _hp_tenths := MAX_HP * 10
 var _groups := {}
 var miss_bins := PackedInt32Array()
 var worst_in_bin := {}
@@ -28,15 +24,8 @@ var worst_time := -1.0
 var worst_grade := -1
 var min_error := -1.0
 
-func _init(note_count: int, notes: Array = []):
-	var scale := clampi(note_count, 1, HP_SCALE_LIMIT)
-	for grade in HP_WEIGHTS.size():
-		var step := float(HP_WEIGHTS[grade]) / scale
-		if grade < 3 and scale < 100:
-			step = lerpf(SHORT_GAINS[grade], HP_WEIGHTS[grade], scale / 100.0) / scale
-		elif grade >= 3:
-			step = maxf(step, -DAMAGE_CAP[grade - 3])
-		_hp_steps.append(roundi(10.0 * step))
+func _init(_note_count: int, notes: Array = [], hp_steps: Array = HP_STEPS):
+	for step in hp_steps: _hp_steps.append(roundi(10.0 * step))
 	miss_bins.resize(BIN_COUNT)
 	# Holds score at the tail. Accumulate one net change per simultaneous
 	# judgement, including FX, so the 0 and 100 clamps run only once.
@@ -44,11 +33,12 @@ func _init(note_count: int, notes: Array = []):
 		var key := roundi(note.end * 1e6)
 		_groups[key] = _groups.get(key, Vector2i.ZERO) + Vector2i(1, 0)
 
-func _apply_health(note: Dictionary, grade: int):
+func apply_health(note: Dictionary, grade: int, hold_started: bool):
+	if _hp_tenths == 0: return
 	var key := roundi(note.end * 1e6)
 	var group: Vector2i = _groups.get(key, Vector2i(1, 0))
 	group.x -= 1
-	if grade == 4 and note.end > note.time and not note.has("grade"):
+	if grade == 4 and note.end > note.time and not hold_started:
 		# A missed head cannot wait for a distant shared tail.
 		_hp_tenths = maxi(0, _hp_tenths + _hp_steps[grade])
 	else:
@@ -57,10 +47,11 @@ func _apply_health(note: Dictionary, grade: int):
 		_groups[key] = group
 	else:
 		_groups.erase(key)
-		_hp_tenths = clampi(_hp_tenths + group.y, 0, 1000)
+		if _hp_tenths > 0:
+			_hp_tenths = clampi(_hp_tenths + group.y, 0, MAX_HP * 10)
 
 func add(note: Dictionary, grade: int, points: int, ms: float, bin := 0):
-	_apply_health(note, grade)
+	apply_health(note, grade, note.has("grade"))
 	if grade == 4: miss_bins[bin] += 1
 	if not worst_in_bin.has(bin) or grade > worst_in_bin[bin].grade:
 		worst_in_bin[bin] = {"grade":grade, "at":note.raw}
@@ -104,7 +95,7 @@ func detail(hits: int, mean: float, names: Array) -> String:
 	return "\n".join(lines)
 
 static func mark(counts: Array, final_hp: float) -> int:
-	if final_hp <= CLEAR_HP: return FAILED
+	if final_hp <= 0.0: return FAILED
 	if counts[4]: return CLEAR
 	if counts[2] + counts[3]: return FULL_COMBO
 	return ALL_PERFECT if counts[1] else ALL_PERFECT_PLUS

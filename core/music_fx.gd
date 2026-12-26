@@ -15,12 +15,12 @@ const FILTERED := [1350.0, 420.0]
 
 # Frequencies in Hz. Keep the same profile order for existing charts.
 const PROFILES := [
-	{"tap":260.0,"low":640.0,"high":3200.0,"attack":0.075,"resonance":1.55},
-	{"tap":205.0,"low":510.0,"high":2800.0,"attack":0.060,"resonance":1.38},
-	{"tap":330.0,"low":670.0,"high":3900.0,"attack":0.047,"resonance":1.64},
-	{"tap":230.0,"low":565.0,"high":3550.0,"attack":0.052,"resonance":1.48},
-	{"tap":295.0,"low":610.0,"high":2950.0,"attack":0.068,"resonance":1.70},
-	{"tap":180.0,"low":475.0,"high":3300.0,"attack":0.072,"resonance":1.43},
+	{"tap":2050.0,"low":640.0,"high":3200.0,"attack":0.075,"resonance":1.55},
+	{"tap":1780.0,"low":510.0,"high":2800.0,"attack":0.060,"resonance":1.38},
+	{"tap":2450.0,"low":670.0,"high":3900.0,"attack":0.047,"resonance":1.64},
+	{"tap":1910.0,"low":565.0,"high":3550.0,"attack":0.052,"resonance":1.48},
+	{"tap":2240.0,"low":610.0,"high":2950.0,"attack":0.068,"resonance":1.70},
+	{"tap":1650.0,"low":475.0,"high":3300.0,"attack":0.072,"resonance":1.43},
 ]
 
 # A small sample from the audio stays the same when an import is saved

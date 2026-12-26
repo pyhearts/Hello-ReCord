@@ -17,36 +17,36 @@ func _initialize():
 func check_health():
 	var stats := RunStats.new(100)
 	var note := {"lane": 0, "time": 1.0, "end": 1.0, "raw": 1.0}
-	for grade in [4, 3]:
-		stats.add(note,grade,Rules.WEIGHTS[grade],0)
-		check(stats.hp == 0, "HP cannot drop below zero")
-	for grade in [0, 1, 2, 3, 4]:
-		var before := stats.hp
-		stats.add(note,grade,Rules.WEIGHTS[grade],0)
-		check(stats.hp > before if grade < 3 else stats.hp < before, "HP direction for grade %d" % grade)
-	stats = RunStats.new(100)
-	for i in 90: stats.add(note,0,100,0)
+	check(stats.hp == 100, "Start at full HP")
+	stats.add(note,0,100,0)
 	check(stats.hp == 100, "HP capped at 100")
-	for i in 10: stats.add(note,3,40,120)
-	check(stats.hp == 70 and RunStats.mark([90,0,0,10,0],stats.hp) == RunStats.FAILED,
-		"Ending at exactly 70 fails even without a miss or after reaching 100")
-	check(RunStats.mark([90,0,0,9,1],70.1) == RunStats.CLEAR,"Above 70 clears despite a miss")
-	for count in [1,21,352,2000]:
+	for i in 6: stats.add(note,3,40,120)
+	check(stats.hp == 70 and RunStats.mark([1,0,0,6,0],stats.hp) == RunStats.FULL_COMBO,
+		"The 70 marker is independent of clearing")
+	check(RunStats.mark([0,0,0,0,1],0.1) == RunStats.CLEAR,"Any positive HP clears")
+	for i in 7: stats.add(note,4,0,0)
+	check(stats.hp == 0 and RunStats.mark([1,0,0,6,7],stats.hp) == RunStats.FAILED,"Zero HP fails")
+	stats.add(note,0,100,0)
+	check(stats.hp == 0, "Depleted HP cannot recover")
+	for count in [21,100,352,2000]:
 		stats = RunStats.new(count)
-		for i in count: stats.add(note,2,70,70)
-		check(stats.hp > RunStats.CLEAR_HP, "All GREAT can clear %d notes" % count)
-		var full := stats.hp
+		stats.add(note,3,40,120)
+		check(stats.hp == 95, "GOOD costs 5 HP on %d notes" % count)
 		stats.add(note,4,0,0)
-		check(full-stats.hp <= 8.0001, "Single MISS capped")
+		check(stats.hp == 85, "MISS costs 10 HP on %d notes" % count)
+		for grade in 3:
+			var before := stats.hp
+			stats.add(note,grade,Rules.WEIGHTS[grade],0)
+			check(stats.hp-before == (1 if grade == 0 else 0),"Only PERFECT+ restores 1 HP on %d notes, grade %d" % [count,grade])
 	# The opening chord in Freedom Dive combines one tap and two FX notes.
 	var group := [note, {"lane":4,"time":1.0,"end":1.0,"raw":1.0},
 		{"lane":5,"time":1.0,"end":1.0,"raw":1.0}]
-	for order in [[3,0,0],[0,0,3],[0,3,0]]:
+	for order in [[3,0,1],[0,1,3],[1,3,0]]:
 		stats = RunStats.new(21,group)
 		for i in 3:
 			stats.add(group[i],order[i],Rules.WEIGHTS[order[i]],0)
-			if i<2: check(stats.hp==0,"No partial HP during chord")
-		check(stats.hp==11.2,"Chord HP ignores input order")
+			if i<2: check(stats.hp==100,"No partial HP during chord")
+		check(stats.hp==96,"Chord HP ignores input order even at maximum HP")
 	stats = RunStats.new(3)
 	stats.add(note,4,0,0,0)
 	for i in 2: stats.add({"lane":i,"time":6.0,"end":6.0,"raw":6.0},4,0,0,1)
@@ -68,14 +68,17 @@ func check_practice_holds(game):
 func check_gauge(gauge):
 	var marker = gauge.get_node("Threshold")
 	var marker_y: float = marker.position.y
+	check(gauge.hp == 100 and gauge.strip.get_shader_parameter("surface") == 1.0,"Gauge starts full")
+	gauge.display(25.0)
 	gauge.display(50.0)
 	gauge.advance(1.0/60.0)
 	var first: float = gauge.strip.get_shader_parameter("surface")
-	check(first > 0.0 and first < 0.5 and gauge.hp == 50.0,"Health gains animate without delaying HP")
+	check(first > 0.25 and first < 0.5 and gauge.hp == 50.0,"Health gains animate without delaying HP")
 	gauge.advance(1.0/60.0)
 	var second: float = gauge.strip.get_shader_parameter("surface")
 	check(second > first and second < 0.5,"Fill advances smoothly")
 	gauge.reset()
+	gauge.display(25.0)
 	gauge.display(50.0)
 	gauge.advance(1.0/30.0)
 	check(is_equal_approx(second, gauge.strip.get_shader_parameter("surface")),"Fill is frame-rate independent")
@@ -91,9 +94,9 @@ func check_gauge(gauge):
 	gauge.display(70.0)
 	gauge.advance(0.6)
 	check(is_equal_approx(gauge.strip.get_shader_parameter("surface"),0.7),"Exactly 70 stays on the marker")
-	check(marker.get_node("Arrow").visible and not marker.get_node("Check").visible, "Exactly 70 still needs a hit")
+	check(marker.get_node("Arrow").visible and not marker.get_node("Check").visible, "70 shows the lower HP color")
 	gauge.display(70.1)
-	check(marker.get_node("Check").visible and not marker.get_node("Arrow").visible, "First passing tenth lights the check")
+	check(marker.get_node("Check").visible and not marker.get_node("Arrow").visible, "Above 70 lights the check")
 	gauge.advance(0.6)
 	check(gauge.strip.get_shader_parameter("surface") > 0.7 and marker.position.y == marker_y,
 		"Passing fill stays above the fixed threshold")
@@ -107,8 +110,8 @@ func check_gauge(gauge):
 	gauge.display(80.0)
 	gauge.reset()
 	gauge.advance(0.1)
-	check(gauge.strip.get_shader_parameter("surface") == 0.0 and gauge.strip.get_shader_parameter("trail") == 0.0,
-		"Restart clears fill and damage")
+	check(gauge.strip.get_shader_parameter("surface") == 1.0 and gauge.strip.get_shader_parameter("trail") == 0.0,
+		"Restart refills the gauge and clears damage")
 
 func check_fx_edges(game):
 	var bars: Array[Rect2] = []
@@ -156,7 +159,7 @@ func check_tempo_scroll(game):
 	check(absf(tap.bar.position.y-y-0.05*pixels)<0.01,"Initial scroll speed")
 	game.clock = hold.time
 	game.set_lane(4,true)
-	check(game.stats.hp == 0, "Hold press does not award HP before release")
+	check(game.stats.hp == 100, "Hold press does not change HP before release")
 	game.clock = 2.02
 	game._process(0.0)
 	check(absf(game.travel_distance-tap.bar.get_rect().end.y-0.25*pixels)<0.01,"Continuous position at tempo change")
@@ -293,7 +296,7 @@ func _run():
 		var expected_length: float = game._menu_duration(game.music.stream.get_length())
 		game.start()
 		check(is_equal_approx(game.end_clock,expected_length),"Menu duration matches playable chart")
-		check(game.stats.hp == 0 and game.health.strip.get_shader_parameter("level") == 0.0, "Restart empties HP gauge")
+		check(game.stats.hp == 100 and game.health.strip.get_shader_parameter("level") == 1.0, "Restart refills HP gauge")
 		game.music.stop()
 		game.lead_in = 0
 		game.audio_done = true
@@ -322,7 +325,8 @@ func _run():
 	game.audio_done = true
 	for frame in 110: game._process(0.1)
 	check(game.state==game.RESULT and game.config.encode_to_text()==old_config,"No practice record")
-	check(game.stats.hp == 0 and game.get_node("PauseMenu/Card/Header").text.begins_with("FAILED"),"Zero HP fails at the end")
+	var expected := "FAILED" if game.stats.hp == 0 else "CLEAR"
+	check(game.stats.hp < 100 and game.get_node("PauseMenu/Card/Header").text == expected,"Practice reports remaining HP")
 	game.practice = false
 	check_practice_holds(game)
 	check_tempo_scroll(game)
