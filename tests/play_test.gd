@@ -218,8 +218,27 @@ func check_tempo_scroll(game):
 	game.practice = false
 	game.speed = previous_speed
 
+func check_difficulty_scroll():
+	var chart := {"title":"Scroll","bpm":120,"chart_version":2,
+		"bpm_changes":[{"tick":192,"bpm":180}],
+		"scroll_changes":[[],[],[{"tick":96,"rate":0.25},{"tick":192,"rate":0.5},{"tick":240,"rate":1}],[]],
+		"charts":[[],[],[[48,0,288,0]],[[48,0,288,0]]]}
+	check(Store.valid(chart),"Scroll multipliers are stored per difficulty")
+	var mx := Tempo.new(120,0,chart.bpm_changes,Store.scroll_changes(chart,2))
+	var sc := Tempo.new(120,0,chart.bpm_changes,Store.scroll_changes(chart,3))
+	check(mx.scroll_rates == PackedFloat64Array([1.0,0.25,0.75,1.5]),"Combine BPM and scroll changes at the same tick")
+	check(sc.scroll_rates == PackedFloat64Array([1.0,1.5]),"Other difficulties retain their original speed")
+	for tick in [48,96,144,192,240,288]:
+		var time := mx.seconds(tick)
+		check(time == sc.seconds(tick),"Scroll changes preserve note and hold timing")
+		check(absf(mx.time_at_scroll(mx.scroll_at(time))-time)<0.000001,"Variable speed spawn time round trip")
+	check(is_equal_approx(mx.scroll_at(2.0),1.25),"Continuous distance through slow section")
+	chart.scroll_changes[2][0].rate = 0
+	check(not Store.valid(chart),"Reject non-invertible scroll speeds")
+
 func _run():
 	check_health()
+	check_difficulty_scroll()
 	var records := ConfigFile.new()
 	for n in 13:
 		var result := RunStats.mark([1,1,1,0,0],88.0)

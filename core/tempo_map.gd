@@ -5,10 +5,12 @@ var ticks := PackedInt64Array([0])
 var times := PackedFloat64Array()
 var steps := PackedFloat64Array()
 var bpms := PackedFloat64Array()
+var scroll_times := PackedFloat64Array()
+var scroll_rates := PackedFloat64Array()
 var scroll_starts := PackedFloat64Array()
 var changes_count := 0
 
-func _init(bpm: float, start: float, changes: Array = []):
+func _init(bpm: float, start: float, changes: Array = [], scroll_changes: Array = []):
 	times.append(start)
 	steps.append(1.25 / bpm)
 	bpms.append(bpm)
@@ -37,27 +39,41 @@ func _init(bpm: float, start: float, changes: Array = []):
 		steps.append(1.25 / float(change.bpm))
 		bpms.append(change.bpm)
 
-	# Distance in seconds of scrolling at the chart's initial BPM. Use the
-	# musical BPM, not the short timing bridges used to join section offsets.
-	scroll_starts.append(start)
-	for i in range(1,times.size()):
-		scroll_starts.append(scroll_starts[i-1] + (times[i]-times[i-1])*scroll_rate(i-1))
+	# Only the distance map includes difficulty-specific scroll multipliers.
+	# Merge coincident changes once, leaving judgement times and offsets intact.
+	var multiplier := 1.0
+	var point := 0
+	for i in ticks.size():
+		if point < scroll_changes.size() and scroll_changes[point].tick == ticks[i]:
+			multiplier = scroll_changes[point].rate
+			point += 1
+		_append_scroll(times[i], bpms[i] / bpm * multiplier)
+		while point < scroll_changes.size() and (i+1 == ticks.size() or scroll_changes[point].tick < ticks[i+1]):
+			multiplier = scroll_changes[point].rate
+			_append_scroll(seconds(scroll_changes[point].tick), bpms[i] / bpm * multiplier)
+			point += 1
+
+func _append_scroll(time: float, rate: float):
+	var distance := time if scroll_times.is_empty() else scroll_starts[-1] + (time-scroll_times[-1])*scroll_rates[-1]
+	scroll_times.append(time)
+	scroll_starts.append(distance)
+	scroll_rates.append(rate)
 
 func segment_at(time: float) -> int:
 	return maxi(0, times.bsearch(time,false) - 1)
 
-func scroll_rate(segment: int) -> float:
-	return bpms[segment] / bpms[0]
+func scroll_segment_at(time: float) -> int:
+	return maxi(0, scroll_times.bsearch(time,false) - 1)
 
 func scroll_at(time: float) -> float:
-	if times.size()==1: return time
-	var i := segment_at(time)
-	return scroll_starts[i] + (time-times[i])*scroll_rate(i)
+	if scroll_times.size()==1: return time
+	var i := scroll_segment_at(time)
+	return scroll_starts[i] + (time-scroll_times[i])*scroll_rates[i]
 
 func time_at_scroll(distance: float) -> float:
-	if times.size()==1: return distance
+	if scroll_times.size()==1: return distance
 	var i := maxi(0,scroll_starts.bsearch(distance,false)-1)
-	return times[i] + (distance-scroll_starts[i])/scroll_rate(i)
+	return scroll_times[i] + (distance-scroll_starts[i])/scroll_rates[i]
 
 func seconds(tick: float) -> float:
 	var i := maxi(0, ticks.bsearch(floori(tick),false) - 1)

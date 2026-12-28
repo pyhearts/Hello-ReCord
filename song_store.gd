@@ -151,6 +151,22 @@ static func rating(chart: Dictionary,level: int) -> int:
 	if not levels is Array or levels.size() != 4 or typeof(levels[level]) not in [TYPE_INT,TYPE_FLOAT]: return 0
 	return clampi(int(levels[level]),0,99)
 
+static func scroll_changes(chart: Dictionary, level: int) -> Array:
+	return chart.scroll_changes[level] if chart.has("scroll_changes") else []
+
+static func _valid_scroll_changes(levels) -> bool:
+	if not levels is Array or levels.size() != 4: return false
+	for points in levels:
+		if not points is Array or points.size() > 256: return false
+		var previous := 0
+		for point in points:
+			if not point is Dictionary: return false
+			if typeof(point.get("tick")) not in [TYPE_FLOAT,TYPE_INT] or typeof(point.get("rate")) not in [TYPE_FLOAT,TYPE_INT]: return false
+			if not is_finite(point.tick) or point.tick <= previous or point.tick > 2147483647 or int(point.tick) != point.tick: return false
+			if not is_finite(point.rate) or point.rate <= 0 or point.rate > 100: return false
+			previous = int(point.tick)
+	return true
+
 static func divisions(chart: Dictionary, level: int) -> int:
 	if chart.get("chart_version",1) == CHART_VERSION:
 		return int(chart.get("editor_snap", DEFAULT_DIVISIONS)[level])
@@ -338,6 +354,7 @@ static func valid(chart) -> bool:
 	if not chart is Dictionary or not chart.get("title") is String or chart.title.strip_edges().is_empty(): return false
 	if typeof(chart.get("bpm")) not in [TYPE_INT,TYPE_FLOAT] or chart.bpm < 1 or chart.bpm > 999: return false
 	if not Tempo.valid(chart.get("bpm_changes",[]),chart.bpm): return false
+	if chart.has("scroll_changes") and not _valid_scroll_changes(chart.scroll_changes): return false
 	for key in ["artist","charter","tags","description","chart_status"]:
 		if not chart.get(key,"") is String: return false
 	if typeof(chart.get("preview_ms",0)) not in [TYPE_INT,TYPE_FLOAT] or chart.get("preview_ms",0)<0: return false
@@ -475,4 +492,3 @@ static func save(entry: Dictionary, chart: Dictionary, replacement: String = "")
 	if DirAccess.rename_absolute(temp, path) != OK:
 		return {"error":"Cannot replace chart.json. Check folder permissions."}
 	return {"id":id, "dir":dir, "hash":digest}
-

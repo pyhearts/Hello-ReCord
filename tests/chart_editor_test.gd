@@ -224,6 +224,30 @@ func test_pointer(editor):
 	while editor.undo_stack.size() > history: editor.undo()
 	editor.set_grid(8)
 
+func test_clipboard_switch(editor):
+	editor.timeline.select_region(0,0,0,5)
+	key(editor,KEY_C,true,true)
+	editor.set_level(2)
+	editor.seek(editor.tempo.seconds(96))
+	key(editor,KEY_V,true,true)
+	check(editor.patterns[2].get(96)==[0,1] and editor.timeline.tail_at(96,0)==240,"SC to MX skips only FX")
+	check(editor.shifts[2].get(Vector2i(96,0))==-100,"Difficulty switch preserves fine timing")
+	editor.undo()
+	check(editor.patterns[2].is_empty() and editor.patterns[3][0]==[0,1,4],"Undo affects destination only")
+	var other := {"id":"clipboard_target","audio":editor.entry.audio,"cover":"",
+		"chart":{"title":"Target","bpm":180,"offset_ms":500,"charts":["","","",""]}}
+	editor.catalog.append(other)
+	editor._load_song(1)
+	editor.set_level(3)
+	editor.seek(editor.tempo.seconds(48))
+	key(editor,KEY_V,true,true)
+	check(editor.patterns[3].get(48)==[0,1,4] and editor.timeline.tail_at(48,0)==192,"Paste original chord and hold at destination BPM")
+	check(editor.shifts[3].get(Vector2i(48,4))==-100,"Song switch preserves FX timing")
+	editor.undo()
+	check(editor.patterns[3].is_empty(),"Undo cross-song paste")
+	editor.catalog.pop_back()
+	editor._load_song(0)
+
 func _run():
 	for dir in Store.folders():
 		if not dir.begins_with("res://"): continue
@@ -400,7 +424,7 @@ func _run():
 	saved.offset_ms += 1
 	check(Store.revision(saved,3) != old_revision,"Timing changes record")
 	saved.offset_ms -= 1
-	editor._load_song(0)
+	test_clipboard_switch(editor)
 	check(editor.endings[3].size() == 3, "Reload saved holds")
 	editor.edit_cell(0, 0, 120)
 	editor.save()

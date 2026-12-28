@@ -1,5 +1,6 @@
 [gd_scene format=3 uid="uid://l03uuej5et"]
 
+[ext_resource type="Shader" uid="uid://ijwyf06yvnev" path="res://ui/x_hit.gdshader" id="11_w48qg"]
 [ext_resource type="Shader" uid="uid://dgo6gb2a701gq" path="res://stage.gdshader" id="bg"]
 [ext_resource type="PackedScene" path="res://ui/chart_editor.tscn" id="editor"]
 [ext_resource type="Script" uid="uid://c3m3rp65e4l1i" path="res://ui/play_effects.gd" id="effects"]
@@ -11,8 +12,8 @@
 [ext_resource type="PackedScene" path="res://ui/scoreboard.tscn" id="scores"]
 [ext_resource type="Script" uid="uid://c4fnrjxdi1fhs" path="res://ui/play_settings.gd" id="settings"]
 [ext_resource type="PackedScene" path="res://ui/timing_indicator.tscn" id="timing"]
-[ext_resource type="PackedScene" path="res://ui/x_hit.tscn" id="x_hit"]
 [ext_resource type="Texture2D" uid="uid://5mqvpntw845" path="res://ui/record.svg" id="vinyl"]
+[ext_resource type="PackedScene" path="res://ui/x_hit.tscn" id="x_hit"]
 
 [sub_resource type="ShaderMaterial" id="stage"]
 shader = ExtResource("bg")
@@ -61,6 +62,15 @@ colors = PackedColorArray(0.76, 1, 0.5, 0, 0.76, 1, 0.5, 0.47)
 [sub_resource type="GradientTexture2D" id="light"]
 gradient = SubResource("fade")
 fill_to = Vector2(0, 1)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vivmo"]
+resource_local_to_scene = true
+shader = ExtResource("11_w48qg")
+shader_parameter/age = 0.0
+shader_parameter/pulse = -1.0
+shader_parameter/lane_seed = 0.0
+shader_parameter/wave_style = false
+shader_parameter/accent = Color(0.212, 1, 0.447, 1)
 
 [node name="Hello" type="Control" unique_id=1569251355]
 layout_mode = 3
@@ -584,7 +594,6 @@ offset_right = 225.0
 offset_bottom = 33.0
 theme_override_fonts/font = SubResource("body")
 theme_override_font_sizes/font_size = 15
-text = ""
 vertical_alignment = 1
 
 [node name="Notes" type="Label" parent="Menu/ChartInfo" unique_id=1093829818]
@@ -1020,7 +1029,7 @@ offset_bottom = 720.0
 mouse_filter = 2
 color = Color(0, 0, 0, 0)
 
-[node name="FXWaves" type="Node2D" parent="Game"]
+[node name="FXWaves" type="Node2D" parent="Game" unique_id=1472245856]
 position = Vector2(640, 0)
 
 [node name="Left" type="Control" parent="Game" unique_id=618275490]
@@ -1766,10 +1775,10 @@ pivot_offset = Vector2(192, 70)
 mouse_filter = 2
 
 [node name="Combo" type="Label" parent="Game/Highway/Feedback" unique_id=1665034316]
-pivot_offset = Vector2(192, 42)
 layout_mode = 0
 offset_right = 384.0
 offset_bottom = 84.0
+pivot_offset = Vector2(192, 42)
 theme_override_colors/font_color = Color(0.9686, 0.9725, 0.9255, 1)
 theme_override_colors/font_outline_color = Color(0.04, 0.08, 0.09, 0.85)
 theme_override_constants/outline_size = 8
@@ -1779,11 +1788,11 @@ horizontal_alignment = 1
 vertical_alignment = 1
 
 [node name="Judge" type="Label" parent="Game/Highway/Feedback" unique_id=1200590706]
-pivot_offset = Vector2(192, 29)
 layout_mode = 0
 offset_top = 78.0
 offset_right = 384.0
 offset_bottom = 136.0
+pivot_offset = Vector2(192, 29)
 theme_override_colors/font_color = Color(0.8157, 0.9804, 0.4471, 1)
 theme_override_colors/font_outline_color = Color(0.04, 0.08, 0.09, 0.85)
 theme_override_constants/outline_size = 6
@@ -1801,27 +1810,30 @@ offset_top = 290.0
 offset_right = 150.0
 offset_bottom = 331.0
 
-[node name="Health" parent="Game" instance=ExtResource("health")]
+[node name="Health" parent="Game" unique_id=1536823082 instance=ExtResource("health")]
+anchors_preset = 0
 offset_left = 836.0
 offset_top = 138.36
 offset_right = 900.0
 offset_bottom = 778.36
-scale = Vector2(0.65454545, 0.65454545)
+scale = Vector2(0.6545454, 0.6545454)
 
-[node name="EffectTest" type="Control" parent="Game"]
+[node name="EffectTest" type="Control" parent="Game" unique_id=838290845]
 visible = false
+anchors_preset = 0
 offset_right = 1280.0
 offset_bottom = 720.0
 mouse_filter = 2
 
-[node name="Emblem" parent="Game/EffectTest" instance=ExtResource("x_hit")]
+[node name="Emblem" parent="Game/EffectTest" unique_id=507324971 instance=ExtResource("x_hit")]
+material = SubResource("ShaderMaterial_vivmo")
 layout_mode = 0
 offset_left = 88.0
 offset_top = 172.0
 offset_right = 324.0
 offset_bottom = 408.0
 
-[node name="Title" type="Label" parent="Game/EffectTest"]
+[node name="Title" type="Label" parent="Game/EffectTest" unique_id=2069172393]
 layout_mode = 0
 offset_left = 32.0
 offset_top = 407.0
@@ -1833,7 +1845,7 @@ theme_override_font_sizes/font_size = 41
 text = "TEST MODE"
 horizontal_alignment = 1
 
-[node name="Caption" type="Label" parent="Game/EffectTest"]
+[node name="Caption" type="Label" parent="Game/EffectTest" unique_id=129414823]
 layout_mode = 0
 offset_left = 32.0
 offset_top = 471.0
@@ -1845,7 +1857,7 @@ theme_override_font_sizes/font_size = 16
 text = "X BURST     /     UNRANKED"
 horizontal_alignment = 1
 
-[node name="Heading" type="Label" parent="Game/EffectTest"]
+[node name="Heading" type="Label" parent="Game/EffectTest" unique_id=1243037712]
 layout_mode = 0
 offset_left = 946.0
 offset_top = 224.0
@@ -1856,7 +1868,7 @@ theme_override_fonts/font = SubResource("bold")
 theme_override_font_sizes/font_size = 32
 text = "TAP  /  HOLD"
 
-[node name="Hint" type="Label" parent="Game/EffectTest"]
+[node name="Hint" type="Label" parent="Game/EffectTest" unique_id=214643827]
 layout_mode = 0
 offset_left = 947.0
 offset_top = 275.0
@@ -1866,7 +1878,7 @@ theme_override_fonts/font = SubResource("body")
 theme_override_font_sizes/font_size = 18
 text = "Try any lane or FX key"
 
-[node name="Rule" type="ColorRect" parent="Game/EffectTest"]
+[node name="Rule" type="ColorRect" parent="Game/EffectTest" unique_id=1945110084]
 layout_mode = 0
 offset_left = 947.0
 offset_top = 330.0
@@ -1874,7 +1886,7 @@ offset_right = 1212.0
 offset_bottom = 332.0
 color = Color(0.8157, 0.9804, 0.4471, 0.55)
 
-[node name="Play" type="Label" parent="Game/EffectTest"]
+[node name="Play" type="Label" parent="Game/EffectTest" unique_id=1017846348]
 layout_mode = 0
 offset_left = 947.0
 offset_top = 356.0
@@ -1884,7 +1896,7 @@ theme_override_fonts/font = SubResource("body")
 theme_override_font_sizes/font_size = 19
 text = "ENTER     Play track"
 
-[node name="Track" type="Label" parent="Game/EffectTest"]
+[node name="Track" type="Label" parent="Game/EffectTest" unique_id=1653906683]
 layout_mode = 0
 offset_left = 947.0
 offset_top = 391.0
@@ -1893,10 +1905,10 @@ offset_bottom = 425.0
 theme_override_colors/font_color = Color(0.69, 0.75, 0.73, 1)
 theme_override_fonts/font = SubResource("body")
 theme_override_font_sizes/font_size = 16
-text_overrun_behavior = 3
 clip_text = true
+text_overrun_behavior = 3
 
-[node name="Exit" type="Label" parent="Game/EffectTest"]
+[node name="Exit" type="Label" parent="Game/EffectTest" unique_id=81075113]
 layout_mode = 0
 offset_left = 947.0
 offset_top = 454.0
@@ -2259,7 +2271,7 @@ text = "Select a lane, then press a key."
 vertical_alignment = 1
 autowrap_mode = 2
 
-[node name="FXAudioLabel" type="Label" parent="Settings/Card"]
+[node name="FXAudioLabel" type="Label" parent="Settings/Card" unique_id=1229664954]
 layout_mode = 0
 offset_left = 32.0
 offset_top = 418.0
@@ -2268,16 +2280,16 @@ offset_bottom = 458.0
 text = "FX audio"
 vertical_alignment = 1
 
-[node name="FXAudio" type="OptionButton" parent="Settings/Card"]
+[node name="FXAudio" type="OptionButton" parent="Settings/Card" unique_id=309619467]
 layout_mode = 0
 offset_left = 118.0
 offset_top = 418.0
 offset_right = 280.0
 offset_bottom = 458.0
-mouse_default_cursor_shape = 2
 tooltip_text = "Tap + Sweep briefly softens the treble on taps and sweeps the filter on holds, in play and in the editor. L/R Filters cut treble on the left and bass on the right."
+mouse_default_cursor_shape = 2
 
-[node name="FXVisualLabel" type="Label" parent="Settings/Card"]
+[node name="FXVisualLabel" type="Label" parent="Settings/Card" unique_id=72841515]
 layout_mode = 0
 offset_left = 308.0
 offset_top = 418.0
@@ -2286,14 +2298,14 @@ offset_bottom = 458.0
 text = "FX visuals"
 vertical_alignment = 1
 
-[node name="FXVisual" type="OptionButton" parent="Settings/Card"]
+[node name="FXVisual" type="OptionButton" parent="Settings/Card" unique_id=317914004]
 layout_mode = 0
 offset_left = 408.0
 offset_top = 418.0
 offset_right = 568.0
 offset_bottom = 458.0
-mouse_default_cursor_shape = 2
 tooltip_text = "Wave + Glow: tap for a pink shockwave, hold for a sustained star. Adjust brightness with Hit effects."
+mouse_default_cursor_shape = 2
 
 [node name="Help" type="Label" parent="Settings/Card" unique_id=50762818]
 layout_mode = 0

@@ -53,7 +53,6 @@ const RATES = [1.0, 0.75, 0.5]
 var division := 8
 var endings: Array[Dictionary] = []
 var shifts: Array[Dictionary] = []
-var clipboard_shifts := {}
 var scrub_fade: Tween
 var repeat_delay := 0.0
 var loop_a := -1.0
@@ -83,7 +82,9 @@ var draft_path := ""
 var restore_path := ""
 var auto_quit := true
 var last_cue_tick := -1
+# Copies belong to the editor session, independent of the loaded song and level.
 var clipboard := {}
+var clipboard_shifts := {}
 var select_all_time := -10000
 var prior_selection := {}
 var ratings := ["","","",""]
@@ -387,10 +388,16 @@ func _open_generator():
 		label.add_theme_font_size_override("font_size",timeline.get_node(path).get_theme_font_size("font_size"))
 	var count := 0
 	for row in patterns[level].values(): count += row.size()
-	$AutoChart.open(original_audio(),tempo,level,$SongTitle.text,count)
+	$AutoChart.open(original_audio(),tempo,level,$SongTitle.text,count,entry.audio)
 
 func _test_generated(notes: Dictionary, tails: Dictionary, start: float):
-	_play_snapshot(notes,tails,{},start,_length())
+	_play_snapshot(notes,tails,{},start,_length(),$AutoChart.video_scroll if $AutoChart.video_mode else null)
+
+func _set_scroll(target: Dictionary, points: Array):
+	if not target.has("scroll_changes"): target.scroll_changes = [[],[],[],[]]
+	target.scroll_changes[level] = points.duplicate(true)
+	if target.scroll_changes.all(func(items): return items.is_empty()):
+		target.erase("scroll_changes")
 
 func _apply_generated(notes: Dictionary):
 	if notes.is_empty(): return
@@ -400,7 +407,7 @@ func _apply_generated(notes: Dictionary):
 			before[Vector2i(tick,lane)] = timeline.tail_at(tick,lane)
 	var error := _batch_error(before,notes,{})
 	if not error.is_empty(): return fail(error)
-	_batch(before,notes)
+	_batch(before,notes,{},$AutoChart.video_scroll if $AutoChart.video_mode else null)
 	timeline.clear_selection()
 	$AutoChart.dismiss()
 	_notice("%d notes applied" % notes.size())
@@ -419,8 +426,9 @@ func _test():
 	var last := loop_b if $Loop.button_pressed else _length()
 	_play_snapshot(patterns[level],endings[level],shifts[level],first,last)
 
-func _play_snapshot(notes: Dictionary, tails: Dictionary, timing: Dictionary, first: float, last: float):
+func _play_snapshot(notes: Dictionary, tails: Dictionary, timing: Dictionary, first: float, last: float, scroll = null):
 	var snapshot := chart.duplicate(true)
+	if scroll != null: _set_scroll(snapshot,scroll)
 	_put_metadata(snapshot)
 	snapshot.title = $SongTitle.text
 	snapshot.bpm = $Bpm.text.to_float()
@@ -519,10 +527,8 @@ func _setup():
 	_cancel_scroll()
 	timeline.cancel_drag()
 	timeline.selection.clear()
-	clipboard.clear()
 	endings.clear()
 	shifts.clear()
-	clipboard_shifts.clear()
 	patterns.clear()
 	for i in 4:
 		var d := Store.divisions(chart,i)
@@ -636,6 +642,8 @@ func _recover():
 		pending_cover = draft.get_value("edit","cover")
 		if not pending_cover.is_empty(): $Artwork.texture = Store.image(pending_cover)
 	var snapshot: Dictionary = draft.get_value("edit","chart")
+	if snapshot.has("scroll_changes"): chart.scroll_changes = snapshot.scroll_changes.duplicate(true)
+	else: chart.erase("scroll_changes")
 	_read_metadata(snapshot)
 	for i in 4:
 		patterns[i] = Store.decode(snapshot,i)
@@ -945,16 +953,22 @@ func _copy():
 
 func _paste():
 	if clipboard.is_empty(): return _notice("Clipboard empty")
+	var keys := clipboard.keys()
+	if level != 3:
+		keys = keys.filter(func(key): return key.y < 4)
+	if keys.is_empty(): return _notice("FX requires SC")
 	_settle()
 	var start := 2147483647
-	for key in clipboard: start = mini(start,key.x)
+	for key in keys: start = mini(start,key.x)
 	var delta := roundi(_cursor() / timeline.stride) * int(timeline.stride) - start
 	var added := {}
 	var moved := {}
-	for key in clipboard:
+	for key in keys:
 		var target := Vector2i(key.x + delta,key.y)
 		added[target] = clipboard[key] + delta
 		if clipboard_shifts.has(key): moved[target] = clipboard_shifts[key]
+	if keys.size() < clipboard.size():
+		_notice("%d FX skipped (SC only)" % (clipboard.size() - keys.size()))
 	_batch({},added,moved)
 
 func _move_selection(ticks: int, columns: int, mirror := false, preview := false):
@@ -994,20 +1008,26 @@ func _batch_error(removed: Dictionary, added: Dictionary, moved: Dictionary) -> 
 			if group[i-1].y >= group[i].x: return "Notes overlap"
 	return ""
 
-func _batch(removed: Dictionary, added: Dictionary, moved := {}):
+func _batch(removed: Dictionary, added: Dictionary, moved := {}, scroll = null):
 	var prior := _selection_shifts(removed)
-	if removed == added and prior == moved: return
+	var change_scroll: bool = scroll != null and scroll != Store.scroll_changes(chart,level)
+	if removed == added and prior == moved and not change_scroll: return
 	var error := _batch_error(removed,added,moved)
 	if not error.is_empty(): return _notice(error)
 	var op := {"batch":true,"before":removed.duplicate(),"after":added.duplicate(),
 			"prior":prior,"moved":moved,
 			"level":level,"time":play_time,"division":division}
+	if change_scroll:
+		op.old_scroll = Store.scroll_changes(chart,level).duplicate(true)
+		op.new_scroll = scroll.duplicate(true)
 	undo_stack.append(op)
 	if undo_stack.size() > 160: undo_stack.pop_front()
 	redo_stack.clear()
 	_apply_batch(op,op.after)
 
 func _apply_batch(op: Dictionary,value: Dictionary):
+	if op.has("new_scroll"):
+		_set_scroll(chart,op.old_scroll if is_same(value,op.before) else op.new_scroll)
 	for key in op.before: _set_note(key.x,key.y,-1,false)
 	for key in op.after: _set_note(key.x,key.y,-1,false)
 	for key in value: _set_note(key.x,key.y,value[key],false)
@@ -1413,6 +1433,7 @@ func save(automatic := false):
 func _input(event):
 	if not visible: return
 	if $AutoChart.visible:
+		if $AutoChart.get_node("VideoFile").visible: return
 		if event is InputEventKey:
 			if event.pressed and event.keycode in [KEY_LEFT,KEY_RIGHT]:
 				var direction := 1 if event.keycode == KEY_RIGHT else -1

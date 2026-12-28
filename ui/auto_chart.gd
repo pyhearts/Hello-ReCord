@@ -6,12 +6,19 @@ signal dismissed
 
 const Generator = preload("res://core/chart_generator.gd")
 const Tempo = preload("res://core/tempo_map.gd")
+const VideoJob = preload("res://core/video_job.gd")
+const Store = preload("res://song_store.gd")
 const VIEW_DIVISION := 16
 const VIEW_STEP := Generator.BAR / VIEW_DIVISION
 const NAMES := ["NORMAL","HARD","MAXIMUM","SC"]
 @onready var view = $Sheet/Timeline
 @onready var graph = $Sheet/Density
 var job: Generator
+var video_job: VideoJob
+var video_mode := false
+var video_scroll := []
+var audio_path := ""
+var source: AudioStream
 var features := {}
 var plan := {}
 var candidate := {}
@@ -31,9 +38,14 @@ func _ready():
 	$Sheet/Test.pressed.connect(test)
 	$Sheet/Apply.pressed.connect(_apply)
 	$Sheet/Surface.gui_input.connect(_scroll)
+	$Sheet/Video.pressed.connect(func(): $VideoFile.popup_centered())
+	$VideoFile.file_selected.connect(_import_video)
+	$Sheet/Audio.pressed.connect(_audio_mode)
 	graph.jump.connect(_seek)
 
-func open(stream: AudioStream, map: Tempo, difficulty: int, title: String, count: int):
+func open(stream: AudioStream, map: Tempo, difficulty: int, title: String, count: int, path := ""):
+	source = stream
+	audio_path = path
 	tempo = map
 	level = difficulty
 	length = stream.get_length()
@@ -48,12 +60,27 @@ func open(stream: AudioStream, map: Tempo, difficulty: int, title: String, count
 	$Sheet/FX.disabled = level != 3
 	show()
 	_show_tempo()
+	_audio_mode()
+
+func _set_source(video: bool):
+	_stop_jobs()
+	video_mode = video
+	video_scroll = []
+	cursor = 0.0
+	for control in [$Sheet/DensityLabel,$Sheet/Amount,$Sheet/Percent,$Sheet/Long,$Sheet/FX]:
+		control.visible = not video
+	$Sheet/Audio.visible = video
+	$Sheet/VideoHint.visible = video
+	$Sheet/Rhythm.text = "Video   /   4K" if video else "Auto   /   Mixed"
+
+func _audio_mode():
+	_set_source(false)
 	if not features.is_empty():
 		_regenerate()
 		return
 	_empty("Analyzing rhythm and pitch…")
 	job = Generator.new()
-	if job.begin(stream) != OK:
+	if job.begin(source) != OK:
 		job = null
 		_empty("Audio decoder unavailable.")
 		return
@@ -61,13 +88,57 @@ func open(stream: AudioStream, map: Tempo, difficulty: int, title: String, count
 	$Sheet/Progress.show()
 	set_process(true)
 
+func _import_video(path: String):
+	_set_source(true)
+	_empty("Checking the song against the video audio…")
+	video_job = VideoJob.new()
+	var error := video_job.start(audio_path,path,tempo,length)
+	if not error.is_empty():
+		_stop_jobs()
+		return _empty(error)
+	$Sheet/Progress.value = 0
+	$Sheet/Progress.show()
+	set_process(true)
+
+func _video_progress():
+	var result := video_job.poll()
+	if result.is_empty(): return
+	if result.has("progress"):
+		$Sheet/Progress.value = result.progress
+		if result.progress >= 25:
+			$Sheet/Empty.text = "Song matched. Reading notes and scroll speed…"
+		$Sheet/Status.text = "Video analysis    %d%%" % result.progress
+		return
+	_stop_jobs()
+	_video_result(result)
+
+func _video_result(result: Dictionary):
+	_empty("")
+	if result.has("error"): return _empty(result.error)
+	var rows: Array = result.get("notes",[])
+	var scroll: Array = result.get("scroll",[])
+	var draft := {"chart_version":2,"title":"Video","bpm":tempo.bpms[0],
+		"charts":[rows,[],[],[]],"scroll_changes":[scroll,[],[],[]]}
+	if result.get("match",0) < 0.43 or rows.is_empty() or not Store.valid(draft):
+		return _empty("Cannot verify this video chart.")
+	for row in rows:
+		if tempo.seconds(row[2]) >= length: return _empty("Notes extend beyond the current audio.")
+		candidate[Vector2i(row[0],row[1])] = int(row[2])
+	video_scroll = scroll
+	_preview(candidate.size(),"Song matched    /    %d speed changes" % scroll.size())
+
 func _show_tempo():
 	$Sheet/Tempo.text = "%s BPM    /    %s ms    /    %d tempo changes" % [
 		String.num(tempo.bpms[0],2),String.num(tempo.times[0]*1000,2),tempo.changes_count]
 
 func update_tempo(map: Tempo):
+	var changed := tempo.times != map.times or tempo.steps != map.steps or tempo.ticks != map.ticks
 	tempo = map
 	_show_tempo()
+	if video_mode and changed:
+		_stop_jobs()
+		_empty("Song timing changed. Please select the video again.")
+		return
 	_regenerate()
 
 func _empty(message: String):
@@ -89,6 +160,7 @@ func _empty(message: String):
 	$Sheet/Test.disabled = true
 
 func _process(_delta):
+	if video_job: return _video_progress()
 	if job.thread.is_alive():
 		$Sheet/Status.text = "Analyzing audio    %d%%" % job.progress
 		$Sheet/Progress.value = job.progress
@@ -103,12 +175,13 @@ func _process(_delta):
 		_regenerate()
 
 func _regenerate(_value = null):
-	if features.is_empty(): return
+	if video_mode or features.is_empty(): return
 	plan = Generator.build(features,tempo,
 		$Sheet/Long.button_pressed,level == 3 and $Sheet/FX.button_pressed)
 	_set_percent($Sheet/Amount.value)
 
 func adjust_percent(delta: int):
+	if video_mode: return
 	$Sheet/Amount.value += delta
 
 func _set_percent(value: float):
@@ -118,6 +191,9 @@ func _set_percent(value: float):
 	if candidate.is_empty():
 		_empty("No notes detected. Check the audio, BPM or offset.")
 		return
+	_preview(plan.notes.size(),"All detected notes" if value == 100 else "Draft ready")
+
+func _preview(total: int, status: String):
 	pattern = {}
 	tails = {}
 	var fx := 0
@@ -129,8 +205,8 @@ func _set_percent(value: float):
 		if key.y >= 4: fx += 1
 		else: hands[key.y / 2] += 1
 	$Sheet/Hands.text = "1–2    %d         3–4    %d" % hands
-	$Sheet/Stats.text = "%d / %d notes    %d LN    %d FX" % [candidate.size(),plan.notes.size(),tails.size(),fx]
-	$Sheet/Status.text = "All detected notes" if value == 100 else "Draft ready"
+	$Sheet/Stats.text = "%d / %d notes    %d LN    %d FX" % [candidate.size(),total,tails.size(),fx]
+	$Sheet/Status.text = status
 	$Sheet/Empty.hide()
 	$Sheet/Surface.color = Color.TRANSPARENT
 	$Sheet/Apply.disabled = false
@@ -171,11 +247,18 @@ func test():
 func _apply():
 	if not candidate.is_empty(): apply_requested.emit(candidate)
 
-func dismiss():
+func _stop_jobs():
+	set_process(false)
+	if video_job:
+		video_job.stop()
+		video_job = null
 	if job:
-		set_process(false)
 		job.stop()
 		job = null
+
+func dismiss():
+	_stop_jobs()
+	source = null
 	_empty("")
 	hide()
 	dismissed.emit()
@@ -185,4 +268,4 @@ func reset():
 	features = {}
 
 func _exit_tree():
-	if job: job.stop()
+	_stop_jobs()

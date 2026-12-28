@@ -3,9 +3,6 @@
 [sub_resource type="AudioEffectSpectrumAnalyzer" id="Spectrum"]
 buffer_length = 0.15
 
-[sub_resource type="AudioEffectPitchShift" id="Pitch"]
-fft_size = 1
-
 [sub_resource type="AudioEffectLowPassFilter" id="FXLeft"]
 cutoff_hz = 20000.0
 resonance = 0.7
@@ -17,6 +14,9 @@ resonance = 0.7
 [sub_resource type="AudioEffectLowPassFilter" id="FXSweep"]
 cutoff_hz = 20000.0
 resonance = 1.55
+
+[sub_resource type="AudioEffectPitchShift" id="Pitch"]
+fft_size = 1
 
 [resource]
 bus/1/name = &"Preview"

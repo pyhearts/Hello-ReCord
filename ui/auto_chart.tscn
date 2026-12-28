@@ -65,6 +65,38 @@ clip_text = true
 vertical_alignment = 1
 horizontal_alignment = 0
 
+[node name="Video" type="Button" parent="Sheet"]
+offset_left = 276
+offset_top = 12
+offset_right = 458
+offset_bottom = 50
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Import MP4"
+tooltip_text = "Match the audio first, then read a centered EZ2ON 4K video."
+theme_override_colors/font_color = Color(0.39,0.85,1,1)
+
+[node name="Audio" type="Button" parent="Sheet"]
+visible = false
+offset_left = 468
+offset_top = 12
+offset_right = 650
+offset_bottom = 50
+focus_mode = 0
+mouse_default_cursor_shape = 2
+text = "Back to audio"
+
+[node name="VideoHint" type="Label" parent="Sheet"]
+visible = false
+offset_left = 32
+offset_top = 200
+offset_right = 338
+offset_bottom = 350
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.78,0.86,0.83,1)
+text = "EZ2ON 4K   /   Centered lanes\n\nUse a full 16:9 playthrough with audio.\nThe song must match before import.\n\nApply replaces notes and scroll speed."
+autowrap_mode = 2
+
 [node name="Track" type="Label" parent="Sheet"]
 offset_left = 32
 offset_top = 48
@@ -311,6 +343,7 @@ offset_bottom = 484
 color = Color(0.05,0.094,0.10,1)
 
 [node name="Empty" type="Label" parent="Sheet"]
+autowrap_mode = 2
 offset_left = 393
 offset_top = 240
 offset_right = 1017
@@ -374,3 +407,11 @@ text = "Apply chart"
 theme_override_styles/normal = SubResource("primary")
 theme_override_styles/hover = SubResource("lit")
 theme_override_colors/font_color = Color(0.0784,0.1255,0.1216,1)
+
+[node name="VideoFile" type="FileDialog" parent="."]
+title = "Import 4-key gameplay"
+size = Vector2i(820,540)
+access = 2
+file_mode = 0
+filters = PackedStringArray("*.mp4,*.mkv ; Gameplay video")
+use_native_dialog = true

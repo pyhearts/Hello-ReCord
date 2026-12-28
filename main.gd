@@ -803,7 +803,7 @@ func start():
 	if has_fx and settings.fx_audio.selected == MusicFX.Mode.TAP_SWEEP:
 		var source: String = $ChartEditor.entry.audio if testing else catalog[track].audio
 		fx_variants = MusicFX.variants(MusicFX.song_seed(source),pattern,tails)
-	var tempo := Tempo.new(data.bpm,data.get("offset_ms",0)/1000.0,data.get("bpm_changes",[]))
+	var tempo := Tempo.new(data.bpm,data.get("offset_ms",0)/1000.0,data.get("bpm_changes",[]),Store.scroll_changes(data,level))
 	song_tempo = tempo
 	segment = -1
 	run_first = test_start if testing else practice_from if practice else 0.0
@@ -1117,11 +1117,13 @@ func release_hold(lane: int, now: float):
 		return
 
 func _update_tempo_display():
-	var current := song_tempo.segment_at(clock - run.visual/1000.0)
+	var at := clock - run.visual/1000.0
+	var current := song_tempo.scroll_segment_at(at)
 	if current == segment: return
 	segment = current
-	var effective := run.speed * song_tempo.scroll_rate(segment)
-	$Game/Left/BPM.text = "%s BPM     /     %s×" % [String.num(song_tempo.bpms[segment],4),String.num(effective,2)]
+	var effective := run.speed * song_tempo.scroll_rates[segment]
+	var bpm := song_tempo.bpms[song_tempo.segment_at(at)]
+	$Game/Left/BPM.text = "%s BPM     /     %s×" % [String.num(bpm,4),String.num(effective,2)]
 
 func _current_scroll() -> float:
 	var distance := song_tempo.scroll_at(clock - run.visual/1000.0)
