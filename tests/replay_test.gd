@@ -141,6 +141,7 @@ func check_fx_styles():
 	key(KEY_ESCAPE)
 	check(g.settings.fx_audio.selected == MusicFX.Mode.TAP_SWEEP and g.settings.fx_visual.selected == 1,
 		"Select independent audio and visual styles")
+	check(g.settings.fx_visual.get_item_text(1) == "Wave","Wave-only setting keeps its saved index")
 	var saved := ConfigFile.new()
 	g.settings.persist(saved)
 	check(saved.get_value("play","fx_audio_mode") == MusicFX.Mode.TAP_SWEEP and saved.get_value("display","fx_wave"),
@@ -153,9 +154,12 @@ func check_fx_styles():
 		g.audio_done = true
 		step(1.0)
 		g.set_lane(4,true)
+		check(not g.effects.flashes.has(4) and g.effects.sparks.is_empty(),"No FX hold flash or sparks in Wave")
+		check(g.effects.waves.size()==1 and g.key_nodes[4].scale.y<1.0 and g.key_nodes[5].scale.y==1.0,
+			"FX hold head sends one wave and compresses only the hit key")
 		step(1.08)
-		g.effects._process(0.3)
-		check(g.effects.crosses[4].visible and g.effects.waves.is_empty(),"Hold glows without a tap wave")
+		g.effects._process(0.33)
+		check(not g.effects.crosses[4].visible and g.effects.waves.is_empty(),"No sustained light or repeated waves on holds")
 		if mode == MusicFX.Mode.OFF:
 			check(g.music.bus == &"Master" and not AudioServer.is_bus_effect_enabled(bus,2),"Visuals work without audio")
 		else:
@@ -172,6 +176,7 @@ func check_fx_styles():
 			check(AudioServer.get_bus_effect(bus,2).cutoff_hz > 900,"Held filter opens gradually")
 			g.music_fx.hit(5,true,g.clock,120,2.0)
 		g.set_lane(4,false)
+		check(not g.effects.flashes.has(4) and g.effects.waves.is_empty(),"No FX release effect in Wave")
 		step(1.55)
 		if mode != MusicFX.Mode.OFF:
 			check(AudioServer.is_bus_effect_enabled(bus,2),"Second FX hold keeps filter engaged")
@@ -183,7 +188,16 @@ func check_fx_styles():
 		step(3.0)
 		g.set_lane(5,true)
 		g.set_lane(5,false)
-		check(g.effects.crosses[5].visible and g.effects.waves.size()==1,"FX tap creates a wave and a flash")
+		check(g.effects.waves.size()==1 and not g.effects.crosses[5].visible and not g.effects.flashes.has(5)
+			and g.effects.sparks.is_empty() and g.key_nodes[5].scale.y<1.0,"FX tap has a wave and key response without sparks")
+		g.effects._process(0.03)
+		var chord_time: float = g.notes.back().time
+		g.effects.flash(4,Rect2(),g.strike_y,Color.WHITE,0,100,chord_time,false)
+		check(g.effects.waves.size()==1 and g.effects.waves[0].chord and not g.effects.flashes.has(4)
+			and g.effects.combo_time==0,"Offset inputs on one chord reinforce a single wave")
+		g.effects.flash(5,Rect2(),g.strike_y,Color.WHITE,2,101,chord_time+0.05,false)
+		check(g.effects.waves.size()==2 and g.effects.waves[1].power<g.effects.waves[0].power,
+			"A distinct, less accurate hit gets its own softer wave")
 		check(AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP) == (mode != MusicFX.Mode.OFF),
 			"Only enabled audio filters a tap")
 		if mode == MusicFX.Mode.TAP_SWEEP:
@@ -196,7 +210,11 @@ func check_fx_styles():
 			check(not AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP),"Tap restores dry music within 95 ms")
 			g.music_fx.hit(4,false,g.clock,120)
 		g.effects._process(0.45)
-		check(g.effects.waves.is_empty() and not g.effects.crosses[5].visible,"Wave and light expire")
+		check(g.effects.waves.is_empty() and not g.effects.crosses[5].visible,"Wave expires without a light")
+		g._update_key_visuals(0.4)
+		check(g.key_nodes[5].scale.y==1.0,"FX key returns to its original shape")
+		g.effects.flash(5,Rect2(),g.strike_y,Color.WHITE,4,0,3.5,false)
+		check(g.effects.waves.is_empty(),"A miss produces no wave")
 	g.menu()
 	g._stop_analysis()
 	check(not AudioServer.is_bus_effect_enabled(bus,MusicFX.TAP),"Leaving play clears tap filter")
@@ -288,6 +306,59 @@ func check_fx_sequence():
 		var kind := int(i % 3 == 0)
 		check(plan[i*24] != previous[kind],"Consecutive effects of the same kind vary")
 		previous[kind] = plan[i*24]
+
+func check_mouse_fx_replay():
+	g.auto = false
+	g.level = 3
+	g.offset_ms = 0
+	g.settings.mouse_fx.button_pressed = true
+	g.data = {"title":"Mouse FX health","bpm":120,"offset_ms":1000,"charts":["","","","[AB]0".repeat(12)]}
+	g.catalog[g.track].chart = g.data
+	g.catalog[g.track].erase("revisions")
+	var chart_key: String = g.record_key()
+	g.start()
+	g.music.stop()
+	g.audio_done = true
+	g.lead_in = 0
+	g.input_time.enabled = false
+	step(g.notes[2].time+0.16)
+	check(g.counts[4]==3 and g.stats.hp==90,"Two missed FX taps and one normal miss cost 10 HP")
+	step(g.notes.back().time+0.16)
+	check(g.state==g.RESULT and g.stats.hp==0 and g.counts[4]==30,"Only ten normal misses end the mouse run")
+	var rows := Replay.rows(g.config,chart_key)
+	g.menu()
+	g._stop_analysis()
+	g.settings.mouse_fx.button_pressed = false
+	check(not rows.is_empty(),"Mouse FX run saved")
+	if rows.is_empty(): return
+	g._watch(rows[0].id)
+	check(g.replaying and g.run.mouse_fx,"Load mouse FX rules after disabling the option")
+	if not g.replaying: return
+	g.music.stop()
+	g.audio_done = true
+	g.lead_in = 0
+	step(g.notes.back().time+0.16)
+	check(g.state==g.RESULT and g.counts[4]==30 and g.stats.hp==0,"Replay retains the original HP rules")
+	# Version 3 had no mouse flag and deducted HP for every miss.
+	var legacy_id := "3".repeat(32)
+	var file := FileAccess.open(Replay.DIR+legacy_id+".hrc",FileAccess.WRITE)
+	# Three groups of three misses, then both members of the lethal FX chord.
+	file.store_buffer(var_to_bytes([3,chart_key,g.run.layout,0,0,2.5,0,g.run.events.slice(0,11)]))
+	file.close()
+	g.menu()
+	g._stop_analysis()
+	g.settings.mouse_fx.button_pressed = true
+	g._watch(legacy_id)
+	g.settings.mouse_fx.button_pressed = false
+	check(g.replaying and not g.run.mouse_fx,"Version 3 ignores current mouse settings")
+	if not g.replaying: return
+	g.music.stop()
+	g.audio_done = true
+	g.lead_in = 0
+	step(g.notes.back().time+0.16)
+	check(g.state==g.RESULT and g.counts[4]==11 and g.stats.hp==0,"Old FX misses still cost HP on playback")
+	g.menu()
+	g._stop_analysis()
 
 func check_depleted_replay():
 	g.auto = false
@@ -546,6 +617,7 @@ func _run():
 	check_fx_preview(editor)
 	editor._close()
 	g._stop_analysis()
+	check_mouse_fx_replay()
 	check_depleted_replay()
 	g.prefs_dirty=false
 	g.music.stream=null

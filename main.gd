@@ -91,7 +91,10 @@ var lead_extra_scroll := 0.0
 var scroll_goal := 0
 var scroll_pos := 0.0
 var scroll_velocity := 0.0
-var state = MENU
+var state = MENU:
+	set(value):
+		if state == PLAY and value != PLAY: _release_mouse()
+		state = value
 var track := 0
 var level := 3
 var speed := 2.5
@@ -115,6 +118,13 @@ var output_ms := 0.0
 var play_delay := 0.0
 var clock_tick_us := 0
 var held := [false,false,false,false,false,false]
+const MOTION_GRACE := 0.09
+const FX_MOUSE_BUTTON := -1
+var last_motion := -INF
+var mouse_holds := {}
+var fx_contacts := {}
+var previous_mouse_mode := -1
+var fx_warp_target := Vector2.INF
 var alt_down := false
 var fallback_down := false
 var display_score := 0.0
@@ -215,16 +225,20 @@ func _apply_settings():
 	note_area.size.y = strike_y + 48.0
 	lane_mode = settings.layout_mode_index()
 	$Game/Dim.color.a = settings.dim.value/100.0
-	for lane in 6:
-		var label: String = settings.label(lane)
-		var node: Label = key_nodes[lane].get_node("Label")
-		node.text = label if lane < 4 else "FX   " + label + (" / K" if lane == 5 and _fallback() else "")
-		node.clip_text = true
-		KeyNames.fit(node, node.text, 13 if label.length() > 4 else 17)
+	_update_key_labels()
 	if not catalog.is_empty(): refresh_settings()
 	else:
 		prefs_dirty = true
 		prefs_delay = 0.4
+
+func _update_key_labels(mouse_fx := false):
+	for lane in 6:
+		var label: String = "MOUSE" if mouse_fx and lane >= 4 else settings.label(lane)
+		var node: Label = key_nodes[lane].get_node("Label")
+		node.text = label if lane < 4 else "FX   " + label
+		if lane == 5 and not mouse_fx and _fallback(): node.text += " / K"
+		node.clip_text = true
+		KeyNames.fit(node, node.text, 13 if label.length() > 4 else 17)
 
 func _fallback() -> bool:
 	return bindings[5] == KEY_ALT and not KEY_K in bindings
@@ -502,6 +516,7 @@ func _stop_analysis():
 		analysis = null
 
 func _exit_tree():
+	_release_mouse()
 	music_fx.stop()
 	if prefs_dirty and is_node_ready(): _save_preferences()
 	_stop_analysis()
@@ -716,6 +731,7 @@ func _prepare_hit_effects():
 
 func _open_effect_test():
 	state = EFFECT_TEST
+	_update_key_labels()
 	effect_test = true
 	preview.stop()
 	$Menu.hide()
@@ -772,11 +788,13 @@ func start():
 		run.cursor=0
 	else:
 		run=Replay.new()
+		run.mouse_fx = has_fx and not auto and settings.mouse_fx.button_pressed
 		run.mode=lane_mode if not testing else 0
 		run.layout=Rules.order(run.mode)
 		run.offset=offset_ms
 		run.visual=visual_ms
 		run.speed=speed
+	_update_key_labels(run.mouse_fx)
 	mode_label.text = ("REPLAY   /   UNRANKED" if replaying else "AUTO   /   UNRANKED" if auto else "PRACTICE   /   UNRANKED" if practice else "")
 	if replaying: mode_label.text+="\nSPACE   Pause     R   Restart     Q   Back"
 	if effect_test: mode_label.text = "X TEST   /   UNRANKED" + ("   /   AUTO" if auto else "")
@@ -872,13 +890,14 @@ func start():
 	display_score = 0
 	counts.fill(0)
 	reset_keys()
+	_capture_mouse()
 	if feedback: feedback.kill()
 	board.get_node("Feedback").modulate.a = 0
 	timing.clear()
 	health.reset()
 	update_score()
 	music.stop()
-	effects.set_wave_mode(has_fx and not effect_test and settings.fx_visual.selected == 1)
+	effects.wave_mode = has_fx and not effect_test and settings.fx_visual.selected == 1
 	music_fx.start(music, settings.fx_audio.selected if has_fx else MusicFX.Mode.OFF)
 	music.stream_paused = false
 	if lead_in <= play_delay: _play_music()
@@ -972,6 +991,12 @@ func burst(note: Dictionary, grade: int, final: bool):
 	var tail := final and note.has("body") and grade != 4
 	effects.flash(lane,key_nodes[lane].get_rect(),strike_y,GRADE_COLORS[grade],grade,
 		combo if final else 0,note.end if tail else note.time,tail)
+	if effects.wave_mode and lane >= 4 and grade < 4 and not tail and effects.strength > 0:
+		# Compress the struck key against its lower edge without moving the lane.
+		var key: Control = key_nodes[lane]
+		var travel: float = 6.0 * effects.strength * effects.POWER[grade]
+		key.position.y = key_rest_y[lane] + 5.0 + travel
+		key.scale.y = 1.0 - travel / key.size.y
 
 func _feedback_for(note: Dictionary, grade: int, suffix: String, error: float):
 	var group: float = note.end if note.has("grade") and note.has("body") and suffix != "" else note.time
@@ -1112,7 +1137,7 @@ func _begin_hold(target: Dictionary, grade: int, offset: float):
 func release_hold(lane: int, now: float):
 	for note in active:
 		if note.lane != lane or not note.has("grade"): continue
-		var complete := Rules.release_ok(note,now)
+		var complete: bool = (note.has("mouse_auto_hold") and now >= note.end) or Rules.release_ok(note,now)
 		judge(note, note.grade if complete else 4, note.offset,now)
 		return
 
@@ -1194,6 +1219,11 @@ func _process(delta):
 	$Game/Right/Score.text = number(roundi(display_score))
 	update_keys(delta)
 	if state != PLAY: return
+	if previous_mouse_mode != -1 and Input.mouse_mode == Input.MOUSE_MODE_CONFINED_HIDDEN:
+		_recenter_fx_pointer()
+	if not mouse_holds.is_empty():
+		_expire_motion(clock)
+		if state != PLAY: return
 	if auto and not replaying: held.fill(false)
 	while cursor < notes.size() and notes[cursor].spawn_at <= clock:
 		spawn(notes[cursor])
@@ -1280,7 +1310,9 @@ func finish():
 func _inspect():
 	var hits: int = cursor-active.size()-counts[4]
 	var names := []
-	for i in 6: names.append(settings.label(i))
+	for i in 6:
+		if run.mouse_fx and i >= 4: names.append("FX L" if i == 4 else "FX R")
+		else: names.append(settings.label(i))
 	var msg := stats.detail(hits,error_sum/maxi(1,hits),names)
 	var key := record_key()
 	var recent: Array = config.get_value("recent",key,[])
@@ -1374,6 +1406,7 @@ func resume_game():
 	$Game/Countdown.hide()
 	$PauseMenu.hide()
 	state = PLAY
+	_capture_mouse()
 	clock_tick_us = Time.get_ticks_usec()
 	if lead_in == 0 and not audio_done:
 		audio_clock.begin(clock + play_delay, output_ms)
@@ -1385,6 +1418,14 @@ func resume_game():
 		if not note.has("grade"): continue
 		note.resume_until = clock + 0.2
 		var lane: int = note.lane
+		if lane >= 4 and _mouse_fx_enabled():
+			if not note.has("mouse_auto_hold"): continue
+			# Keep the original head judgement and resume without a new hit.
+			note.erase("resume_until")
+			mouse_holds[lane] = note.end
+			_show_key(lane,true)
+			if _recording(): run.add(clock,Replay.KEY_DOWN_EVENT,lane)
+			continue
 		if Input.is_physical_key_pressed(bindings[lane]) or (lane == 5 and _fallback() and Input.is_physical_key_pressed(KEY_K)):
 			held[lane] = true
 			if _recording(): run.add(clock,Replay.KEY_DOWN_EVENT,lane)
@@ -1405,16 +1446,134 @@ func _notification(what):
 
 func reset_keys():
 	held.fill(false)
+	for lane in [4,5]: key_nodes[lane].scale.y = 1.0
+	mouse_holds.clear()
+	last_motion = -INF
+	fx_contacts.clear()
 	alt_down = false
 	fallback_down = false
 
+func _mouse_fx_enabled() -> bool:
+	return state == PLAY and not replaying and run.mouse_fx
+
+func _capture_mouse():
+	if not _mouse_fx_enabled() or previous_mouse_mode != -1: return
+	previous_mouse_mode = Input.mouse_mode
+	# Keep the ordinary Windows pointer path available to laptop touchpads.
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN if OS.get_name() == "Windows" else Input.MOUSE_MODE_CAPTURED
+
+func _release_mouse():
+	if previous_mouse_mode == -1: return
+	Input.mouse_mode = previous_mouse_mode
+	previous_mouse_mode = -1
+	fx_warp_target = Vector2.INF
+
+func _recenter_fx_pointer():
+	var viewport := get_viewport()
+	var pos := viewport.get_mouse_position()
+	var bounds := viewport.get_visible_rect()
+	if Rect2(bounds.position + bounds.size * 0.1,bounds.size * 0.8).has_point(pos): return
+	fx_warp_target = bounds.get_center()
+	viewport.warp_mouse(fx_warp_target)
+
+func _fx_motion(event, now: float):
+	var movement: Vector2 = event.screen_relative if event.screen_relative != Vector2.ZERO else event.relative
+	if event is InputEventMouseMotion:
+		if fx_warp_target != Vector2.INF:
+			# Ignore the synthetic jump, preserving real motion in the same event.
+			movement = event.position - fx_warp_target
+			fx_warp_target = Vector2.INF
+			if maxf(absf(movement.x),absf(movement.y)) < 1.0: return
+		if fx_contacts.has(FX_MOUSE_BUTTON) and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			_touch_fx(FX_MOUSE_BUTTON,false,now)
+	if movement != Vector2.ZERO: _move_fx(now)
+
+func _expire_motion(now: float):
+	for lane in mouse_holds.keys():
+		var until: float = mouse_holds[lane]
+		if now < until: continue
+		mouse_holds.erase(lane)
+		_lane_input(lane,false,until)
+		if state != PLAY: return
+
+func _move_fx(now: float):
+	if not mouse_holds.is_empty(): _expire_motion(now)
+	if state != PLAY: return
+	var continuing := now - last_motion <= MOTION_GRACE
+	last_motion = now
+	# Pick a single beat for both FX lanes before hit() mutates active.
+	# A nearby staggered note must not be consumed as part of a chord.
+	var beat := INF
+	var lanes := 0
+	var resume := 0
+	for note in active:
+		if note.time > now + HIT_WINDOW: break
+		var lane: int = note.lane
+		if lane < 4 or mouse_holds.has(lane): continue
+		if note.has("grade"):
+			if not held[lane] and now < note.end and now <= note.get("resume_until",-INF):
+				resume |= 1 << lane
+			continue
+		if now - note.time > HIT_WINDOW or (note.has("body") and now >= note.end): continue
+		if continuing and note.time > now and Rules.grade(note.time - now) != 0: continue
+		if beat != note.time:
+			if beat != INF and Rules.prefer_earlier(absf(now - beat),absf(now - note.time)): break
+			beat = note.time
+			lanes = 0
+		lanes |= 1 << lane
+	for lane in [4,5]:
+		if state != PLAY: return
+		if (lanes | resume) & (1 << lane):
+			_press_motion_fx(lane,now)
+		elif not continuing and not held[lane]:
+			_flash_key(lane)
+
+func _press_motion_fx(lane: int, now: float):
+	if held[lane]:
+		# A contact may own both keys. Never release a live hold to retrigger.
+		for note in active:
+			if note.lane == lane and note.has("grade"): return
+		_lane_input(lane,false,now)
+	_lane_input(lane,true,now)
+	if state != PLAY or _keep_mouse_hold(lane): return
+	if fx_contacts.is_empty(): _lane_input(lane,false,now)
+
+func _keep_mouse_hold(lane: int) -> bool:
+	# Only a successful hit can start an automatic hold.
+	for target in active:
+		if target.lane == lane and target.has("grade"):
+			target.mouse_auto_hold = true
+			mouse_holds[lane] = target.end
+			return true
+	return false
+
+func _touch_fx(id: int, down: bool, now: float):
+	# One chord from first contact to last release, even with multiple fingers.
+	if down:
+		if fx_contacts.has(id): return
+		fx_contacts[id] = true
+		if fx_contacts.size() > 1: return
+		if not mouse_holds.is_empty(): _expire_motion(now)
+		last_motion = now
+	else:
+		if not fx_contacts.erase(id) or not fx_contacts.is_empty(): return
+	for lane in [4,5]:
+		if state != PLAY: return
+		if mouse_holds.has(lane): continue
+		if held[lane] != down:
+			_lane_input(lane,down,now)
+			if state == PLAY and down and id == FX_MOUSE_BUTTON: _keep_mouse_hold(lane)
+
 func set_lane(i, down, event_us := -1):
+	if i >= 4 and _mouse_fx_enabled(): return
 	if held[i] == down: return
 	if state == EFFECT_TEST:
 		_preview_lane(i,down)
 		return
 	if state != PLAY or replaying or auto or (i >= 4 and not has_fx): return
-	var now := song_time(event_us)
+	_lane_input(i,down,song_time(event_us))
+
+func _lane_input(i: int, down: bool, now: float):
 	if _recording(): run.add(now,Replay.KEY_DOWN_EVENT if down else Replay.KEY_UP_EVENT,i)
 	_show_key(i,down)
 	if down: hit(i,now)
@@ -1422,14 +1581,15 @@ func set_lane(i, down, event_us := -1):
 
 func _show_key(i: int, down: bool):
 	held[i] = down
-	if down:
-		key_nodes[i].position.y = key_rest_y[i] + 5.0
-		for lane in 4:
-			if lane == i or i == 4+(lane>>1):
-				var beam = board.get_node("Beam"+str(lane))
-				beam.offset_bottom = key_nodes[lane].position.y
-				beam.modulate.a = 1.0
+	if down: _flash_key(i)
 
+func _flash_key(i: int):
+	key_nodes[i].position.y = key_rest_y[i] + 5.0
+	for lane in 4:
+		if lane == i or i == 4+(lane>>1):
+			var beam = board.get_node("Beam"+str(lane))
+			beam.offset_bottom = key_nodes[lane].position.y
+			beam.modulate.a = 1.0
 
 func set_alt(down, event_us := -1):
 	alt_down = down
@@ -1464,6 +1624,9 @@ func _update_key_visuals(delta: float):
 		var idle = Color("26302f") if i<4 else Color("344734")
 		base.color = base.color.lerp(Color("667948") if held[i] else idle,blend)
 		key.position.y = lerpf(key.position.y,key_rest_y[i]+(4 if held[i] else 0),blend)
+		if i >= 4 and key.scale.y != 1.0:
+			key.scale.y = lerpf(key.scale.y,1.0,blend)
+			if key.scale.y > 0.999: key.scale.y = 1.0
 		if i<4:
 			var beam = board.get_node("Beam"+str(i))
 			beam.offset_bottom = key.position.y
@@ -1486,6 +1649,20 @@ func move_track(step: int):
 
 func _input(event):
 	var received_us := Time.get_ticks_usec()
+	if _mouse_fx_enabled():
+		# Ignore mouse events synthesized from touch (and vice versa).
+		if event is InputEventScreenTouch:
+			if event.device != InputEvent.DEVICE_ID_EMULATION:
+				_touch_fx(event.index,event.pressed and not event.canceled,song_time(received_us))
+			return
+		if event is InputEventScreenDrag or event is InputEventMouseMotion:
+			if event.device != InputEvent.DEVICE_ID_EMULATION:
+				_fx_motion(event,song_time(received_us))
+			return
+		if event is InputEventMouseButton:
+			if event.device != InputEvent.DEVICE_ID_EMULATION and event.button_index == MOUSE_BUTTON_LEFT:
+				_touch_fx(FX_MOUSE_BUTTON,event.pressed and not event.canceled,song_time(received_us))
+			return
 	if state == EDITOR: return
 	if state == EFFECT_TEST:
 		if event is InputEventKey:

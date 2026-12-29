@@ -63,13 +63,12 @@ colors = PackedColorArray(0.76, 1, 0.5, 0, 0.76, 1, 0.5, 0.47)
 gradient = SubResource("fade")
 fill_to = Vector2(0, 1)
 
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_vivmo"]
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_w48qg"]
 resource_local_to_scene = true
 shader = ExtResource("11_w48qg")
 shader_parameter/age = 0.0
 shader_parameter/pulse = -1.0
 shader_parameter/lane_seed = 0.0
-shader_parameter/wave_style = false
 shader_parameter/accent = Color(0.212, 1, 0.447, 1)
 
 [node name="Hello" type="Control" unique_id=1569251355]
@@ -1826,7 +1825,7 @@ offset_bottom = 720.0
 mouse_filter = 2
 
 [node name="Emblem" parent="Game/EffectTest" unique_id=507324971 instance=ExtResource("x_hit")]
-material = SubResource("ShaderMaterial_vivmo")
+material = SubResource("ShaderMaterial_w48qg")
 layout_mode = 0
 offset_left = 88.0
 offset_top = 172.0
@@ -2304,18 +2303,30 @@ offset_left = 408.0
 offset_top = 418.0
 offset_right = 568.0
 offset_bottom = 458.0
-tooltip_text = "Wave + Glow: tap for a pink shockwave, hold for a sustained star. Adjust brightness with Hit effects."
+tooltip_text = "Wave adds a pink ripple and a short key press on FX hits. Chords create a stronger ripple. Adjust intensity with Hit effects."
 mouse_default_cursor_shape = 2
+
+[node name="MouseFX" type="CheckButton" parent="Settings/Card" unique_id=1145348621]
+layout_mode = 0
+offset_left = 32.0
+offset_top = 465.0
+offset_right = 252.0
+offset_bottom = 505.0
+tooltip_text = "Move in any direction or tap to hit FX. Holds finish automatically. FX keys are disabled. FX misses break combo but cost no HP."
+mouse_default_cursor_shape = 2
+theme_override_font_sizes/font_size = 15
+text = "Mouse FX (test)"
 
 [node name="Help" type="Label" parent="Settings/Card" unique_id=50762818]
 layout_mode = 0
-offset_left = 32.0
+offset_left = 276.0
 offset_top = 463.0
-offset_right = 560.0
-offset_bottom = 497.0
+offset_right = 568.0
+offset_bottom = 507.0
 theme_override_fonts/font = SubResource("body")
 theme_override_font_sizes/font_size = 14
-text = "Audio sync delays notes and judgement. Ctrl + arrows fine-tune by 0.1 ms."
+text = "Audio sync delays notes and judgement.
+Ctrl + arrows fine-tune by 0.1 ms."
 vertical_alignment = 1
 clip_text = true
 

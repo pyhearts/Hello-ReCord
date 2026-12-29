@@ -47,6 +47,14 @@ func check_health():
 			stats.add(group[i],order[i],Rules.WEIGHTS[order[i]],0)
 			if i<2: check(stats.hp==100,"No partial HP during chord")
 		check(stats.hp==96,"Chord HP ignores input order even at maximum HP")
+	var protected := RunStats.new(3,group,RunStats.HP_STEPS,true)
+	for n in group: protected.add(n,4,0,0)
+	check(protected.hp==90 and protected.lane_miss[4]==1 and protected.lane_miss[5]==1,
+		"Mouse FX misses count but only the regular chord member costs HP")
+	protected.add({"lane":4,"time":2.0,"end":2.0,"raw":2.0},3,40,120)
+	check(protected.hp==85,"Mouse FX still applies GOOD damage")
+	protected.add({"lane":5,"time":3.0,"end":3.0,"raw":3.0},0,100,0)
+	check(protected.hp==86,"Mouse FX still earns PERFECT+ recovery")
 	stats = RunStats.new(3)
 	stats.add(note,4,0,0,0)
 	for i in 2: stats.add({"lane":i,"time":6.0,"end":6.0,"raw":6.0},4,0,0,1)
@@ -129,6 +137,219 @@ func check_fx_edges(game):
 	check(bars[4].end.x < bars[5].position.x,"Separate left and right FX")
 	for note in game.active: game.recycle(note)
 	game.active.clear()
+
+func mouse_move(game, direction: Vector2):
+	var event := InputEventMouseMotion.new()
+	event.relative = direction
+	game.clock_tick_us = Time.get_ticks_usec()
+	game._input(event)
+
+func fx_touch(game, index: int, down: bool):
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.pressed = down
+	game.clock_tick_us = Time.get_ticks_usec()
+	game._input(event)
+
+func start_fx_input_test(game):
+	game.start()
+	game.music.stop()
+	game.lead_in = 0
+	game.audio_done = true
+	game.input_time.enabled = false
+	game.clock = 1.0
+	game._process(0.0)
+
+func check_mouse_fx(game):
+	var option: CheckButton = game.settings.mouse_fx
+	var previous := option.button_pressed
+	option.button_pressed = false
+	game.level = 3
+	game.auto = false
+	game.offset_ms = 0
+	game.data = {"title":"Mouse FX","bpm":120,"chart_version":2,"charts":[[],[],[],[
+		[96,0,96,0],[96,4,96,0],[96,5,96,0],[108,4,108,0],[144,4,144,0],[144,5,144,0],
+		[192,4,240,0],[288,5,384,0],[408,4,456,0],[480,4,528,0],[480,5,528,0],
+		[576,4,576,0],[576,5,576,0],[624,4,624,0],[624,5,624,0],
+		[648,4,648,0],[672,5,672,0],[696,4,696,0],[720,5,720,0],
+		[744,4,744,0],[768,4,768,0],[768,5,816,0],[792,4,792,0],
+		[864,5,864,0],[876,5,876,0],
+		[912,4,912,0],[924,5,924,0],[960,4,984,0],[960,5,1008,0],
+		[1056,4,1104,0],[1056,5,1104,0],[1152,4,1164,0]]]}
+	start_fx_input_test(game)
+	mouse_move(game,Vector2.LEFT)
+	fx_touch(game,0,true)
+	fx_touch(game,0,false)
+	check(game.run.events.is_empty(),"Disabled mouse FX ignores motion and touch")
+	game.set_lane(0,true)
+	game.set_lane(0,false)
+	game.set_lane(4,true)
+	game.set_lane(4,false)
+	game._process(0.16)
+	check(game.counts[0]==2 and game.stats.hp==92,"Mouse FX off applies two recoveries and one FX miss")
+	option.button_pressed = true
+	start_fx_input_test(game)
+	for code in [game.bindings[4],game.bindings[5],KEY_K]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = true
+		game._input(event)
+		event.pressed = false
+		game._input(event)
+	check(game.run.events.is_empty() and not game.held[4] and not game.held[5],
+		"Mouse FX rejects FX keys and the alternate K binding")
+	var saved := ConfigFile.new()
+	game.settings.persist(saved)
+	check(saved.get_value("play","mouse_fx",false),"Remember mouse FX option")
+	mouse_move(game,Vector2.ZERO)
+	check(game.run.events.is_empty(),"Zero motion cannot hit FX")
+	mouse_move(game,Vector2.UP)
+	check(game.counts[0]==2 and game.notes[0] in game.active and not game.notes[1] in game.active and not game.notes[2] in game.active,"One vertical motion hits the FX chord and leaves the normal note")
+	game.set_lane(0,true)
+	game.set_lane(0,false)
+	game._process(0.01)
+	mouse_move(game,Vector2.LEFT)
+	check(game.counts[0]==3,"One sweep does not hit a later FX early")
+	game._process(0.115)
+	mouse_move(game,Vector2.RIGHT)
+	check(game.counts[0]==4,"Right motion can hit a left FX")
+	game._process(0.375)
+	fx_touch(game,0,true)
+	check(game.counts[0]==6 and game.held[4] and game.held[5],"Touch presses both FX")
+	fx_touch(game,0,false)
+	game._process(0.5)
+	mouse_move(game,Vector2.LEFT)
+	check(game.held[4],"Motion starts an FX hold")
+	game.pause_game()
+	mouse_move(game,Vector2.RIGHT)
+	check(not game.held[4] and game.mouse_holds.is_empty(),"Pause clears movement")
+	game.resume_game()
+	check(game.held[4],"Mouse FX resumes without needing to move again")
+	game._process(0.501)
+	check(game.counts[0]==7 and not game.held[4],"A single motion sustains a hold through its tail")
+	game._process(3.0-game.clock)
+	game.set_lane(5,true)
+	check(not game.held[5],"Keyboard cannot start an FX hold")
+	game._process(0.2)
+	game.set_lane(5,false)
+	check(game.counts[4]==1 and game.combo==0 and game.stats.hp==100,"Missed FX hold breaks combo without damage")
+	game._process(4.25-game.clock)
+	mouse_move(game,Vector2.LEFT)
+	game.set_lane(4,true)
+	game.set_lane(4,false)
+	game._process(0.3)
+	check(game.held[4],"Keyboard release cannot cancel an automatic FX hold")
+	game._process(0.201)
+	check(game.counts[0]==8 and game.mouse_holds.is_empty(),"Mouse FX releases automatically at the tail")
+	game._process(5.0-game.clock)
+	fx_touch(game,0,true)
+	fx_touch(game,1,true)
+	fx_touch(game,0,false)
+	check(game.held[4] and game.held[5],"Second finger keeps both FX down")
+	game._process(0.45)
+	game.set_lane(4,true)
+	fx_touch(game,1,false)
+	check(not game.held[4] and not game.held[5],"Keyboard cannot take over a touch hold in mouse mode")
+	game.set_lane(4,false)
+	check(game.counts[0]==10,"Touch sustains both FX holds")
+	game._process(6.0-game.clock)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	game._input(click)
+	click.pressed = false
+	game._input(click)
+	check(game.counts[0]==12 and not game.held[4] and not game.held[5],"Touchpad click taps both lanes")
+	game._process(6.5-game.clock)
+	click.pressed = true
+	game._input(click)
+	# Tap-and-drag can keep the left button pressed across directional inputs.
+	game._process(0.25)
+	var drag := InputEventMouseMotion.new()
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	drag.relative = Vector2.LEFT
+	game._input(drag)
+	check(game.counts[0]==15,"Left drag works while the tap is still held")
+	game._process(0.25)
+	drag.relative = Vector2.DOWN
+	game._input(drag)
+	check(game.counts[0]==16,"Downward drag hits a right FX without lifting the finger")
+	game._process(0.25)
+	mouse_move(game,Vector2.LEFT)
+	check(game.counts[0]==17 and not game.held[4] and not game.held[5],"Unpressed motion recovers a missing button-up")
+	click.pressed = false
+	game._input(click)
+	game._process(0.25)
+	var motion := InputEventMouseMotion.new()
+	motion.screen_relative = Vector2.RIGHT
+	game._input(motion)
+	check(game.counts[0]==18,"Unscaled horizontal motion works when relative is zero")
+	game._process(0.25)
+	var swipe := InputEventScreenDrag.new()
+	swipe.relative = Vector2.LEFT
+	game._input(swipe)
+	check(game.counts[0]==19,"Direct drag events support directional FX")
+	game._process(0.25)
+	click.pressed = true
+	game._input(click)
+	game._process(0.25)
+	drag.relative = Vector2.RIGHT
+	game._input(drag)
+	drag.relative = Vector2.LEFT
+	game._input(drag)
+	check(game.counts[0]==21 and game.held[5] and game.counts[4]==1,"Dragging does not break a held FX")
+	game._process(0.25)
+	click.pressed = false
+	game._input(click)
+	check(game.counts[0]==22,"Contact hold ends on release after dragging")
+	game._process(9.0-game.clock)
+	game.fx_warp_target = Vector2(640,360)
+	motion.position = Vector2(640,360)
+	motion.screen_relative.x = 600.0
+	game._input(motion)
+	check(game.counts[0]==22,"Pointer recenter cannot trigger the opposite FX")
+	game.fx_warp_target = Vector2(640,360)
+	motion.position.x = 644.0
+	motion.screen_relative.x = -596.0
+	game._input(motion)
+	check(game.counts[0]==23,"Motion coalesced with a recenter still hits FX")
+	game._process(0.06)
+	mouse_move(game,Vector2.RIGHT)
+	check(game.counts[0]==23,"Continued motion does not consume a distant note")
+	game._process(0.05)
+	mouse_move(game,Vector2.RIGHT)
+	check(game.counts[0]==24,"A sweep ending just before the beat still counts")
+	game._process(9.5-game.clock)
+	mouse_move(game,Vector2.DOWN)
+	check(game.counts[0]==25 and game.counts[3]==0,"A later FX is not part of the chord")
+	game._process(0.125)
+	mouse_move(game,Vector2.LEFT)
+	check(game.counts[0]==26,"Opposite movement hits the next FX")
+	game._process(10.0-game.clock)
+	mouse_move(game,Vector2.UP)
+	check(game.held[4] and game.held[5],"Both FX holds start together")
+	game._process(0.3)
+	check(not game.held[4] and game.held[5],"Unequal FX tails finish independently while stationary")
+	game._process(0.201)
+	check(game.counts[0]==28 and not game.held[4] and not game.held[5],"Both FX holds finish at their own tails")
+	game._process(11.0-game.clock)
+	click.pressed = true
+	game._input(click)
+	click.pressed = false
+	game._input(click)
+	game._process(0.25)
+	check(game.held[4] and game.held[5],"Touchpad tap auto-holds both FX after button-up")
+	game._process(0.251)
+	check(game.counts[0]==30 and game.mouse_holds.is_empty(),"Touchpad auto-hold ends without moving")
+	# An 80 ms late start leaves only 45 ms of this short hold.
+	game._process(12.08-game.clock)
+	mouse_move(game,Vector2.ONE)
+	game._process(0.05)
+	check(game.counts[2]==1 and game.counts[4]==1 and not game.held[4],"Auto-hold preserves the late head grade")
+	check(game.run.valid_for(game.notes,game.end_clock),"Mouse FX replay is valid")
+	game.pause_game()
+	option.button_pressed = previous
 
 func check_tempo_scroll(game):
 	var previous_speed: float = game.speed
@@ -347,6 +568,7 @@ func _run():
 	var expected := "FAILED" if game.stats.hp == 0 else "CLEAR"
 	check(game.stats.hp < 100 and game.get_node("PauseMenu/Card/Header").text == expected,"Practice reports remaining HP")
 	game.practice = false
+	check_mouse_fx(game)
 	check_practice_holds(game)
 	check_tempo_scroll(game)
 	game.data = {"title":"Trial","bpm":222,"offset_ms":1000,"divisions":[8,8,8,16],"charts":["","","","[03]0"]}

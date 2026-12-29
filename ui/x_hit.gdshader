@@ -5,7 +5,6 @@ render_mode unshaded, blend_add;
 uniform float age = 0.0;
 uniform float pulse = -1.0;
 uniform float lane_seed = 0.0;
-uniform bool wave_style = false;
 uniform vec4 accent : source_color = vec4(0.212, 1.0, 0.447, 1.0);
 const float REACH_SCALE = 0.8;
 const float TAP_THICKNESS = 1.5;
@@ -37,7 +36,7 @@ void fragment() {
 	float along = near_axis / size;
 	// Measure across the arms in original units so shorter rays don't thin the hold.
 	float across = (far_axis - near_axis) * REACH_SCALE / (holding ? 1.0 : TAP_THICKNESS);
-	float width = holding ? 0.292 : (wave_style ? 0.148 : 0.078);
+	float width = holding ? 0.292 : 0.078;
 	float d = across - size * width * exp(-3.35 * along);
 	float aa = max(fwidth(d), 0.004);
 	float reach = 1.0 - smoothstep(0.49, 0.97, far_axis / size);
@@ -59,11 +58,5 @@ void fragment() {
 	float diamond = exp(-pow(6.5 * p.x + 4.9 * p.y, 2.0));
 	float streak = exp(-24.0 * p.y) * (1.0 - smoothstep(0.0, 0.96, p.x));
 	light += accent.rgb * 1.35 * afterglow * (diamond + 0.38 * streak);
-	if (wave_style) {
-		float energy_left = holding ? 0.8 + 0.2 * cos(pulse * TAU) : 1.0 - smoothstep(0.03, 0.205, t);
-		float line = exp(-p.y * 52.0) * (1.0 - smoothstep(0.1, 1.0, p.x));
-		float halo = exp(-dot(point, point) * 6.5);
-		light += (accent.rgb * (0.56 * halo + 0.75 * line) + vec3(0.45 * line)) * energy_left;
-	}
 	COLOR = vec4(light, COLOR.a);
 }

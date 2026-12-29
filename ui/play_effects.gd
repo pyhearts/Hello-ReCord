@@ -7,10 +7,11 @@ var sparks: Array = []
 var free_sparks: Array = []
 const X_HIT = preload("res://ui/x_hit.tscn")
 const X_SECONDS := 0.260
-const WAVE_SECONDS := 0.38
+const WAVE_SECONDS := 0.32
+const WAVE_DEPTH := 350.0
 const PINK := Color("ff44cd")
 @onready var wave_layer: Node2D = $"../../FXWaves"
-var waves: Array[Vector2] = []
+var waves: Array[Dictionary] = []
 var wave_mode := false
 const PREVIEW_HOLD_SECONDS := 0.100
 var x_mode := false
@@ -49,21 +50,31 @@ func prepare_crosses(accent: Color):
 		crosses.append(light)
 	for light in crosses:
 		light.material.set_shader_parameter("accent",accent)
-		light.material.set_shader_parameter("wave_style",wave_mode)
 
-func set_wave_mode(enabled: bool):
-	wave_mode = enabled
-	if enabled: prepare_crosses(PINK)
-
-# The expanding ring sits behind the panels, notes and health gauge.
-func _draw_waves():
+func _start_wave(at: float, y: float, power: float):
+	# Merge by chart time so rapid separate hits still get their own attack.
 	for wave in waves:
-		var t := wave.x / WAVE_SECONDS
-		var center := Vector2(0, wave.y + 350.0)
-		var radius := 344.0 + 430.0 * (1.0 - pow(1.0 - t,1.6))
+		if absf(wave.at - at) < 0.000001:
+			wave.power = maxf(wave.power,power)
+			wave.chord = true
+			wave_layer.queue_redraw()
+			return
+	waves.append({"at":at,"age":0.0,"y":y,"power":power,"chord":false})
+	wave_layer.queue_redraw()
+
+# Start where the judgement line meets the edges of the opaque highway.
+func _draw_waves():
+	var start_radius := Vector2(get_parent().size.x * 0.5,WAVE_DEPTH).length()
+	for wave in waves:
+		var t: float = wave.age / WAVE_SECONDS
+		var center := Vector2(0, wave.y + WAVE_DEPTH)
+		var attack := 1.0 - smoothstep(0.0,0.095,wave.age)
+		var weight: float = wave.power * (1.3 if wave.chord else 1.0)
+		var radius := start_radius + 390.0 * (1.0 - pow(1.0 - t,2.8))
 		var alpha := strength * (1.0 - smoothstep(0.06,1.0,t))
-		wave_layer.draw_arc(center,radius,PI,TAU,112,Color(PINK,0.18*alpha),12.0,true)
-		wave_layer.draw_arc(center,radius,PI,TAU,112,Color("ffe0fb",alpha),4.0-2.0*t,true)
+		var width := 1.8 + (2.0 * (1.0 - t) + 4.0 * attack) * weight
+		wave_layer.draw_arc(center,radius,PI,TAU,112,Color(PINK,0.42*alpha),width*1.8,true)
+		wave_layer.draw_arc(center,radius,PI,TAU,112,Color("ffe0fb",alpha),width,true)
 
 func preview_is_tap(lane: int) -> bool:
 	return previewing and flashes.has(lane) and (1.0 - flashes[lane].life) * X_SECONDS < PREVIEW_HOLD_SECONDS
@@ -71,7 +82,7 @@ func preview_is_tap(lane: int) -> bool:
 func _update_cross(lane: int):
 	var light := crosses[lane]
 	var hit: Dictionary = flashes.get(lane,{})
-	var size_factor := 0.90 if wave_mode else 1.08 if lane >= 4 else 1.0
+	var size_factor := 1.08 if lane >= 4 else 1.0
 	var pos: Vector2
 	var age := 0.0
 	var pulse := -1.0
@@ -99,6 +110,9 @@ func _update_cross(lane: int):
 
 func flash(lane: int, rect: Rect2, y: float, color: Color, grade: int, combo: int, at: float, tail: bool):
 	if strength <= 0: return
+	if wave_mode and lane >= 4:
+		if grade != 4 and not tail: _start_wave(at,y,POWER[grade])
+		return
 	var origin := Vector2(rect.get_center().x,y)
 	var power: float = POWER[grade]
 	var matched := false
@@ -112,13 +126,8 @@ func flash(lane: int, rect: Rect2, y: float, color: Color, grade: int, combo: in
 		"precise":grade<=1,"power":1.16 if matched else power,"time":at,
 		"miss":grade==4,"tail":tail,"decay":5.0 if grade==4 else 10.0 if grade>=2 else 6.5}
 	if combo > 0 and combo % 100 == 0: combo_time = 0.35
-	if x_mode or (wave_mode and lane >= 4):
+	if x_mode:
 		if grade != 4: flashes[lane].decay = 1.0 / X_SECONDS
-		if wave_mode and grade != 4 and not tail and not sustain.has(lane):
-			# A two-key chord sends out a single ring.
-			if waves.is_empty() or waves.back().x > 0.025:
-				waves.append(Vector2(0.0,y))
-				wave_layer.queue_redraw()
 		_update_cross(lane)
 		return
 	if grade == 4: return
@@ -141,8 +150,8 @@ func flash(lane: int, rect: Rect2, y: float, color: Color, grade: int, combo: in
 func _process(dt):
 	if not waves.is_empty():
 		for i in range(waves.size()-1,-1,-1):
-			waves[i].x += dt
-			if waves[i].x >= WAVE_SECONDS: waves.remove_at(i)
+			waves[i].age += dt
+			if waves[i].age >= WAVE_SECONDS: waves.remove_at(i)
 		wave_layer.queue_redraw()
 	if flashes.is_empty() and sparks.is_empty() and sustain.is_empty() and combo_time <= 0: return
 	beat += dt
@@ -150,8 +159,8 @@ func _process(dt):
 	for lane in flashes.keys():
 		flashes[lane].life -= dt*flashes[lane].decay
 		if flashes[lane].life <= 0: flashes.erase(lane)
-	if x_mode or wave_mode:
-		for lane in range(4 if wave_mode else 0,crosses.size()):
+	if x_mode:
+		for lane in crosses.size():
 			if crosses[lane].visible or sustain.has(lane): _update_cross(lane)
 	for i in range(sparks.size()-1,-1,-1):
 		var item: Dictionary = sparks[i]
@@ -173,20 +182,6 @@ func _draw():
 		if f.miss:
 			draw_rect(Rect2(left,0,f.size,f.at.y),Color(f.color,0.20*alpha))
 		if x_mode: continue
-		if wave_mode and lane >= 4:
-			if not f.miss:
-				var progress: float = 1.0 - f.life
-				var spread := Vector2(32.0 + 142.0 * progress,0)
-				draw_line(f.at-spread,f.at+spread,Color(PINK,0.35*alpha),9.0*alpha,true)
-				draw_line(f.at-spread,f.at+spread,Color(Color.WHITE,alpha),2.0,true)
-				if not f.tail and not sustain.has(lane):
-					# Fine sparks peel away from the judgement line in both directions.
-					for i in 18:
-						var speed := 85.0 + fmod(47.0 * i,120.0)
-						var dir := Vector2(1 if i%2 else -1,sin(i*2.4)*0.28)
-						var tip: Vector2 = f.at + dir * (20.0 + speed * progress)
-						draw_line(tip-dir*(3.0+14.0*f.life),tip,Color("ffadf6",alpha),1.2,true)
-			continue
 		for j in 4:
 			var h := 4.0+j*(6.0 if lane>=4 else 4.0)
 			draw_rect(Rect2(left,f.at.y+2-h,f.size,h),Color(f.color,0.21*alpha))

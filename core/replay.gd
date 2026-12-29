@@ -3,7 +3,7 @@ extends RefCounted
 # One input stream and an authoritative judgement stream share the audio clock.
 # Outcomes remain exact even when playback skips frames or a hold spans a pause.
 const DIR := "user://replays/"
-const VERSION := 3
+const VERSION := 4
 const LEGACY_HP_STEPS := [2.0, 1.0, 0.5, -5.0, -10.0]
 const RunStats = preload("res://core/run_stats.gd")
 enum { KEY_UP_EVENT, KEY_DOWN_EVENT, HOLD, RESULT }
@@ -15,6 +15,7 @@ var offset := 0.0
 var visual := 0.0
 var speed := 2.5
 var mode := 0
+var mouse_fx := false
 
 func add(at: float, kind: int, index: int, grade := 0, error := 0.0):
 	if not events.is_empty(): at = maxf(at,events.back()[0])
@@ -35,7 +36,7 @@ func save_run(config: ConfigFile, key: String, score: int, combo: int) -> bool:
 		var path := DIR+id+".hrc"
 		var file := FileAccess.open(path+".tmp",FileAccess.WRITE)
 		if file:
-			var payload := var_to_bytes([VERSION,key,layout,offset,visual,speed,mode,events])
+			var payload := var_to_bytes([VERSION,key,layout,offset,visual,speed,mode,events,mouse_fx])
 			ok = file.store_buffer(payload)
 			file.flush()
 			ok = ok and file.get_error() == OK
@@ -56,7 +57,10 @@ func load_run(key: String, id: String) -> bool:
 	var file := FileAccess.open(DIR+id+".hrc",FileAccess.READ)
 	if not file or file.get_length()>67108864: return false
 	var data = bytes_to_var(file.get_buffer(file.get_length()))
-	if not data is Array or data.size()!=8 or data[0] not in [1,2,VERSION] or data[1]!=key: return false
+	if not data is Array or data.size()<8 or data[0] not in [1,2,3,VERSION] or data[1]!=key: return false
+	if data[0]==VERSION:
+		if data.size()!=9 or data[8] is not bool: return false
+	elif data.size()!=8: return false
 	if not data[2] is Array or data[2].size()!=6: return false
 	for lane in 6:
 		if not lane in data[2] or not data[2][lane] is int: return false
@@ -73,11 +77,12 @@ func load_run(key: String, id: String) -> bool:
 	speed=data[5]
 	mode=data[6]
 	events=data[7]
+	mouse_fx = _version >= 4 and data[8]
 	return true
 
 func new_stats(notes: Array) -> RunStats:
 	# Validation and playback must agree on which hit ends a failed run.
-	return RunStats.new(notes.size(),notes,LEGACY_HP_STEPS if _version < 3 else RunStats.HP_STEPS)
+	return RunStats.new(notes.size(),notes,LEGACY_HP_STEPS if _version < 3 else RunStats.HP_STEPS,mouse_fx)
 
 func valid_for(notes: Array, end: float) -> bool:
 	var done := {}

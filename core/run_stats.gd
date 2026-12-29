@@ -6,6 +6,7 @@ const HP_STEPS := [1.0, 0.0, 0.0, -5.0, -10.0]
 const BIN_COUNT := 24
 enum { NONE, FAILED, CLEAR, FULL_COMBO, ALL_PERFECT, ALL_PERFECT_PLUS }
 var _hp_steps := PackedInt32Array()
+var _mouse_fx := false
 var _hp_tenths := MAX_HP * 10
 var _groups := {}
 var miss_bins := PackedInt32Array()
@@ -24,7 +25,8 @@ var worst_time := -1.0
 var worst_grade := -1
 var min_error := -1.0
 
-func _init(_note_count: int, notes: Array = [], hp_steps: Array = HP_STEPS):
+func _init(_note_count: int, notes: Array = [], hp_steps: Array = HP_STEPS, mouse_fx := false):
+	_mouse_fx = mouse_fx
 	for step in hp_steps: _hp_steps.append(roundi(10.0 * step))
 	miss_bins.resize(BIN_COUNT)
 	# Holds score at the tail. Accumulate one net change per simultaneous
@@ -38,11 +40,13 @@ func apply_health(note: Dictionary, grade: int, hold_started: bool):
 	var key := roundi(note.end * 1e6)
 	var group: Vector2i = _groups.get(key, Vector2i(1, 0))
 	group.x -= 1
+	# A protected miss still completes its part of a simultaneous judgement.
+	var change := 0 if _mouse_fx and grade == 4 and note.lane >= 4 else _hp_steps[grade]
 	if grade == 4 and note.end > note.time and not hold_started:
 		# A missed head cannot wait for a distant shared tail.
-		_hp_tenths = maxi(0, _hp_tenths + _hp_steps[grade])
+		_hp_tenths = maxi(0, _hp_tenths + change)
 	else:
-		group.y += _hp_steps[grade]
+		group.y += change
 	if group.x > 0:
 		_groups[key] = group
 	else:

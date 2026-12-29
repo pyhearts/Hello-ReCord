@@ -34,6 +34,8 @@ func _run():
 	game._apply_settings()
 	check(not game.get_node("Menu/Mode").get_rect().intersects(game.get_node("Menu/Options").get_rect()),"Auto status clears settings")
 	check_text(game.get_node("Menu/Controls"))
+	check_text(s.get_node("Card/Help"))
+	check(not s.mouse_fx.get_rect().intersects(s.get_node("Card/Help").get_rect()),"Mouse FX clears help text")
 	for i in 6: check_text(s.get_node("Card/Key"+str(i)))
 	check(s.get_node("Card/Key0").tooltip_text == "BACKSPACE","Full key name on hover")
 	var feedback: Rect2 = game.board.get_node("Feedback").get_rect()
