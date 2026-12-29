@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#cbf879"/>
+  <circle cx="256" cy="256" r="225" fill="none" stroke="#ecffbf" stroke-width="2"/>
+  <circle cx="256" cy="256" r="195" fill="#b3e862"/>
+  <g transform="rotate(-10 256 256)" fill="#142624">
+    <rect x="68" y="151" width="376" height="224" rx="35"/>
+    <rect x="68" y="139" width="376" height="224" rx="35" fill="#233b35"/>
+    <g fill="#faf6e6">
+      <rect x="92" y="165" width="73" height="89" rx="12"/>
+      <rect x="177" y="165" width="73" height="89" rx="12" fill="#ccf979"/>
+      <rect x="262" y="165" width="73" height="89" rx="12" fill="#ccf979"/>
+      <rect x="347" y="165" width="73" height="89" rx="12"/>
+      <rect x="92" y="270" width="158" height="66" rx="12"/>
+      <rect x="262" y="270" width="158" height="66" rx="12"/>
+    </g>
+    <path d="M112 232h33m52 0h33m52 0h33m52 0h33M146 311h50m120 0h50" stroke="#233b35" stroke-linecap="round" stroke-width="8"/>
+  </g>
+  <path d="M114 38Q116 94 170 96Q116 98 114 154Q112 98 58 96Q112 94 114 38M421 344Q423 387 464 389Q423 391 421 434Q419 391 378 389Q419 387 421 344" fill="#fffdec"/>
+</svg>

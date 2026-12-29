@@ -1,0 +1,89 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/tutorial_guide.gd" id="guide"]
+
+[sub_resource type="SystemFont" id="body"]
+font_names = PackedStringArray("Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo")
+font_weight = 500
+
+[sub_resource type="SystemFont" id="bold"]
+font_names = PackedStringArray("Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo")
+font_weight = 700
+
+[node name="TutorialGuide" type="Control"]
+visible = false
+offset_left = 44.0
+offset_right = 396.0
+offset_bottom = 720.0
+mouse_filter = 2
+script = ExtResource("guide")
+
+[node name="Course" type="Label" parent="."]
+offset_top = 50.0
+offset_right = 352.0
+offset_bottom = 86.0
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 18
+text = "TUTORIAL    /    KEYBOARD"
+vertical_alignment = 1
+
+[node name="Step" type="Label" parent="."]
+offset_left = 250.0
+offset_top = 50.0
+offset_right = 352.0
+offset_bottom = 86.0
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 18
+horizontal_alignment = 2
+vertical_alignment = 1
+
+[node name="Title" type="Label" parent="."]
+offset_top = 147.0
+offset_right = 352.0
+offset_bottom = 205.0
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 32
+vertical_alignment = 1
+
+[node name="Hint" type="Label" parent="."]
+offset_top = 225.0
+offset_right = 352.0
+offset_bottom = 350.0
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 20
+theme_override_constants/line_spacing = 8
+theme_override_colors/font_color = Color(0.93, 0.96, 0.92, 1)
+
+[node name="Cue" type="Control" parent="."]
+offset_top = 462.0
+offset_right = 352.0
+offset_bottom = 574.0
+mouse_filter = 2
+
+[node name="Action" type="Label" parent="Cue"]
+offset_left = 20.0
+offset_top = 10.0
+offset_right = 332.0
+offset_bottom = 43.0
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 17
+vertical_alignment = 1
+
+[node name="Key" type="Label" parent="Cue"]
+offset_left = 20.0
+offset_top = 38.0
+offset_right = 332.0
+offset_bottom = 98.0
+theme_override_fonts/font = SubResource("bold")
+theme_override_font_sizes/font_size = 32
+vertical_alignment = 1
+
+[node name="Footer" type="Label" parent="."]
+offset_top = 614.0
+offset_right = 352.0
+offset_bottom = 691.0
+theme_override_fonts/font = SubResource("body")
+theme_override_font_sizes/font_size = 16
+theme_override_constants/line_spacing = 5
+theme_override_colors/font_color = Color(0.8, 0.85, 0.81, 1)
+vertical_alignment = 1

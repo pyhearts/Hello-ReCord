@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bfuvqoy8gkp7f"
-path="res://.godot/imported/cover_0f41466cfb200654.png-43e9542fac4a035c52438218f65a5421.ctex"
+uid="uid://dbalpk6p6yb0j"
+path="res://.godot/imported/cover.svg-a659400f2428c4d9ee3a5e36ac63239a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://songs/track_Freedom_Dive_1797176078/cover_0f41466cfb200654.png"
-dest_files=["res://.godot/imported/cover_0f41466cfb200654.png-43e9542fac4a035c52438218f65a5421.ctex"]
+source_file="res://songs/tutorial_01_keyboard/cover.svg"
+dest_files=["res://.godot/imported/cover.svg-a659400f2428c4d9ee3a5e36ac63239a.ctex"]
 
 [params]
 
@@ -38,3 +38,6 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
+svg/scale=1.0
+editor/scale_with_editor_scale=false
+editor/convert_colors_with_editor_theme=false

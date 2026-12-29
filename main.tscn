@@ -12,6 +12,8 @@
 [ext_resource type="PackedScene" path="res://ui/scoreboard.tscn" id="scores"]
 [ext_resource type="Script" uid="uid://c4fnrjxdi1fhs" path="res://ui/play_settings.gd" id="settings"]
 [ext_resource type="PackedScene" path="res://ui/timing_indicator.tscn" id="timing"]
+[ext_resource type="PackedScene" path="res://ui/tutorial_guide.tscn" id="tutorial"]
+[ext_resource type="PackedScene" path="res://ui/selection_guide.tscn" id="selection_guide"]
 [ext_resource type="Texture2D" uid="uid://5mqvpntw845" path="res://ui/record.svg" id="vinyl"]
 [ext_resource type="PackedScene" path="res://ui/x_hit.tscn" id="x_hit"]
 
@@ -1817,6 +1819,8 @@ offset_right = 900.0
 offset_bottom = 778.36
 scale = Vector2(0.6545454, 0.6545454)
 
+[node name="TutorialGuide" parent="Game" instance=ExtResource("tutorial")]
+
 [node name="EffectTest" type="Control" parent="Game" unique_id=838290845]
 visible = false
 anchors_preset = 0
@@ -2775,6 +2779,8 @@ visible = false
 anchors_preset = 0
 offset_right = 1280.0
 offset_bottom = 720.0
+
+[node name="SelectionGuide" parent="." instance=ExtResource("selection_guide")]
 
 [connection signal="restart_requested" from="PauseMenu" to="." method="start"]
 [connection signal="resume_requested" from="PauseMenu" to="." method="begin_resume"]

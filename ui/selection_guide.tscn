@@ -1,0 +1,22 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://ui/selection_guide.gd" id="guide"]
+
+[sub_resource type="SystemFont" id="body"]
+font_names = PackedStringArray("Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo")
+font_weight = 500
+
+[sub_resource type="SystemFont" id="bold"]
+font_names = PackedStringArray("Malgun Gothic", "Noto Sans CJK KR", "Apple SD Gothic Neo")
+font_weight = 700
+
+[node name="SelectionGuide" type="Control"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("guide")
+body = SubResource("body")
+bold = SubResource("bold")

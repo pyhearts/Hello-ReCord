@@ -19,7 +19,7 @@ var lane_mode := 0
 var audio_done := false
 var chord := {}
 var last_feedback := -INF
-var chart_ends := {}
+var chart_bounds := {}
 var free_bars := [[],[],[],[]]
 var has_fx := false
 var practice := false
@@ -31,6 +31,11 @@ var run_first := 0.0
 var run_last := 0.0
 var end_clock := 0.0
 @onready var effects = $Game/Highway/Effects
+@onready var guide = $Game/TutorialGuide
+@onready var selection_guide = $SelectionGuide
+@onready var empty_score_text: String = $Menu/ChartInfo/Scoreboard/Empty.text
+const TUTORIAL_SPEED := 1.1
+var tutorial := ""
 @onready var mode_label = $Game/Left/Modifiers
 
 
@@ -40,6 +45,7 @@ const BAND_EDGES := [35.0, 185.0, 650.0, 2500.0, 12000.0]
 const LEVELS = ["NORMAL", "HARD", "MAXIMUM", "SC + FX"]
 var bindings: Array = []
 var all_songs: Array = []
+var tutorial_filter := ""
 var last_id := ""
 var prefs_dirty := false
 var prefs_delay := 0.0
@@ -189,7 +195,7 @@ func _ready():
 	$Menu/Search.text_changed.connect(func(_text): _filter(last_id))
 	$Menu/Search.text_submitted.connect(func(_text):
 		$Menu/Search.release_focus()
-		if not catalog.is_empty(): start())
+		if not catalog.is_empty(): _start_from_menu())
 	for label in ["Default","Title","BPM","Favorites"]:
 		$Menu/Sort.add_item(label)
 	$Menu/Sort.item_selected.connect(func(_index): _filter(last_id))
@@ -226,10 +232,14 @@ func _apply_settings():
 	lane_mode = settings.layout_mode_index()
 	$Game/Dim.color.a = settings.dim.value/100.0
 	_update_key_labels()
-	if not catalog.is_empty(): refresh_settings()
-	else:
-		prefs_dirty = true
-		prefs_delay = 0.4
+	prefs_dirty = true
+	prefs_delay = 0.4
+	var kind := "mouse" if settings.mouse_fx.button_pressed else "keyboard"
+	if tutorial_filter != kind:
+		tutorial_filter = kind
+		if not all_songs.is_empty(): _filter(last_id)
+	elif not catalog.is_empty():
+		refresh_settings()
 
 func _update_key_labels(mouse_fx := false):
 	for lane in 6:
@@ -268,10 +278,18 @@ func refresh_catalog(id := ""):
 	_migrate_records(all_songs)
 	_filter(id)
 
+func _song_visible(entry: Dictionary) -> bool:
+	var kind = entry.chart.get("tutorial","")
+	return kind not in ["keyboard","mouse"] or kind == tutorial_filter
+
 func _filter(id: String):
 	var query: String = $Menu/Search.text.strip_edges().to_lower()
 	catalog = []
+	var replace_lesson := false
 	for entry in all_songs:
+		if not _song_visible(entry):
+			if entry.id == id: replace_lesson = true
+			continue
 		if $Menu/Sort.selected == 3 and not config.get_value("favorites",entry.id.sha256_text(),false): continue
 		if query.is_empty() or query in (entry.chart.title + " " + entry.chart.get("genre","")+" "+entry.chart.get("artist","")+" "+entry.chart.get("tags","")+" "+entry.chart.get("charter","")).to_lower():
 			catalog.append(entry)
@@ -281,7 +299,7 @@ func _filter(id: String):
 		catalog.sort_custom(func(a,b): return a.chart.bpm < b.chart.bpm)
 	track = 0
 	for i in catalog.size():
-		if catalog[i].id == id:
+		if catalog[i].id == id or (replace_lesson and catalog[i].chart.get("tutorial") == tutorial_filter):
 			track = i
 			break
 	menu()
@@ -293,15 +311,16 @@ func open_editor():
 	preview.stop()
 	state = EDITOR
 	$Menu.hide()
+	var songs := all_songs.filter(_song_visible)
 	var index := 0
-	if not catalog.is_empty(): index = all_songs.find(catalog[track])
+	if not catalog.is_empty(): index = songs.find(catalog[track])
 	$ChartEditor.game_keys=bindings.duplicate()
 	$ChartEditor.tap_sweep = settings.fx_audio.selected == MusicFX.Mode.TAP_SWEEP
 	$ChartEditor.use_game_keys=config.get_value("editor","game_keys",false)
 	$ChartEditor.wave_index=clampi(config.get_value("editor","wave",0),0,3)
 	$ChartEditor.onset_mode=clampi(config.get_value("editor","onsets",0),0,2)
 	$ChartEditor.wave_view=clampi(config.get_value("editor","wave_view",4),0,4)
-	$ChartEditor.open(all_songs,maxi(0,index),level)
+	$ChartEditor.open(songs,maxi(0,index),level)
 	$ChartEditor/Pitch.button_pressed = config.get_value("editor","pitch",false)
 
 func close_editor(id: String, difficulty_index: int):
@@ -363,6 +382,13 @@ func show_screen(screen):
 
 func menu():
 	music_fx.stop()
+	if not tutorial.is_empty():
+		tutorial = ""
+		guide.hide()
+		$Game/Left.show()
+		$Game/Highway/Cover.show()
+		health.show()
+		timing.visible = timing.opacity > 0
 	if effect_test:
 		_set_preview_visible(false)
 		effect_test = false
@@ -438,7 +464,7 @@ func _layout_rows(reset := false):
 
 func select_track(step := 0):
 	var rapid := step != 0 and selection != null and selection.is_running()
-	chart_ends.clear()
+	chart_bounds.clear()
 	_stop_analysis()
 	if level_fade: level_fade.kill()
 	if preview_fade: preview_fade.kill()
@@ -460,8 +486,8 @@ func select_track(step := 0):
 		preview.stop()
 		return
 	var entry: Dictionary = catalog[track]
-	last_id = entry.id
-	$Menu/Favorite.text = "★" if config.get_value("favorites",last_id.sha256_text(),false) else "☆"
+	if not selection_guide.visible: last_id = entry.id
+	$Menu/Favorite.text = "★" if config.get_value("favorites",entry.id.sha256_text(),false) else "☆"
 	data = entry.chart
 	music.stream = Store.load_audio(entry.audio)
 	gain_db = 0.0
@@ -564,12 +590,17 @@ func _finish_time(last: float, length: float, adjust: float, section: bool) -> f
 	if section: return maxf(minf(length,last+1.0),deadline)
 	return last+3.0 if length-last > 15.0 else maxf(length,deadline)
 
+func _tutorial_start(first_note: float) -> float:
+	# Skip the empty intro without changing note or replay timestamps.
+	return maxf(0.0,first_note-1.5)
+
 func _menu_duration(length: float) -> float:
-	if not chart_ends.has(level):
+	if not chart_bounds.has(level):
 		var tempo := Tempo.new(data.bpm,data.get("offset_ms",0)/1000.0,data.get("bpm_changes",[]))
 		var pattern := Store.decode(data,level)
 		var tails := Store.holds(data,level)
 		var shifts := Store.shifts(data,level)
+		var first := INF
 		var last := 0.0
 		for tick in pattern:
 			for lane in pattern[tick]:
@@ -577,16 +608,32 @@ func _menu_duration(length: float) -> float:
 				var shift := float(shifts.get(key,0))/1e6
 				var head := tempo.seconds(tick) + shift
 				if head < -0.000001 or head >= length-0.000001: continue
+				first = minf(first,head)
 				last = maxf(last,minf(length,tempo.seconds(tails.get(key,tick))+shift))
-		chart_ends[level] = last
-	return _finish_time(chart_ends[level],length,offset_ms/1000.0,false)
+		chart_bounds[level] = Vector2(first if first != INF else 0.0,last)
+	var bounds: Vector2 = chart_bounds[level]
+	var intro := 0.0 if _tutorial_kind().is_empty() else _tutorial_start(bounds.x)
+	return _finish_time(bounds.y,length,offset_ms/1000.0,false)-intro
+
+func _tutorial_kind() -> String:
+	var kind: String = str(data.get("tutorial",""))
+	return kind if level == 3 and kind in ["mouse","keyboard"] else ""
+
+func _uses_mouse(kind: String) -> bool:
+	return settings.mouse_fx.button_pressed if kind.is_empty() else kind == "mouse"
+
+func _play_speed(kind: String) -> float:
+	return speed if kind.is_empty() else minf(speed,TUTORIAL_SPEED)
 
 func refresh_settings():
 	prefs_dirty = true
 	prefs_delay = 0.4
 	if difficulty: difficulty.kill()
 	difficulty = motion()
-	$Menu/Speed.text = "%.1f×" % speed
+	var lesson := _tutorial_kind()
+	scoreboard.get_node("Empty").text = empty_score_text if lesson.is_empty() else "처음이신가요? Enter를 눌러 선곡부터 연습해 보세요."
+	$Menu/Rate.text = "−  +" if lesson.is_empty() else "연습"
+	$Menu/Speed.text = "%.1f×" % _play_speed(lesson)
 	has_fx = Store.has_fx(data,level)
 	scoreboard.refresh(config,record_key())
 	var count := Store.count(data,level)
@@ -610,7 +657,8 @@ func refresh_settings():
 		tab.modulate.a = 1.0 if available else 0.28
 		var rating := Store.rating(data,i)
 		var suffix := "  %d" % rating if rating else ""
-		tab.get_node("Name").text = (LEVELS[i] if i < 3 else "SC") + (suffix if available else "  —")
+		var name_text: String = LEVELS[i] if i < 3 else "SC" if lesson.is_empty() else "연습"
+		tab.get_node("Name").text = name_text + (suffix if available else "  —")
 		tab.get_node("Name").add_theme_font_size_override("font_size",13 if i == 2 and (rating or not available) else 16)
 		tab.get_node("Name").tooltip_text = "" if available else "No chart for this difficulty"
 		tab.get_node("Name").add_theme_color_override("font_color",INK if i==level else WHITE)
@@ -619,13 +667,15 @@ func refresh_settings():
 	for i in 4: names.append(settings.label(i))
 	$Menu/Controls.clip_text = true
 	$Menu/Controls.text = "   ".join(names)
-	if has_fx:
+	if has_fx and _uses_mouse(lesson):
+		$Menu/Controls.text += "    /    MOUSE"
+	elif has_fx:
 		$Menu/Controls.text += "    /    " + settings.label(4) + "   " + settings.label(5) + (" (K)" if _fallback() else "")
 	KeyNames.fit($Menu/Controls, $Menu/Controls.text, 15)
 
 func menu_frame(delta):
 	scan_delay -= delta
-	if scan_delay <= 0:
+	if scan_delay <= 0 and not selection_guide.visible:
 		scan_delay = 1.5
 		if Store.folders() != folder_list:
 			refresh_catalog("" if catalog.is_empty() else catalog[track].id)
@@ -663,6 +713,9 @@ func _cycle_mode():
 	$Menu/Mode.visible = auto
 
 func _difficulty_name() -> String:
+	match _tutorial_kind():
+		"keyboard": return "튜토리얼"
+		"mouse": return "마우스 FX"
 	return "SC" if level == 3 and not has_fx else LEVELS[level]
 
 func _test_chart(snapshot: Dictionary, difficulty_index: int, first: float, last: float):
@@ -774,6 +827,11 @@ func _play_events():
 			Replay.RESULT:
 				judge(notes[index],event[3],event[4])
 
+func _start_from_menu():
+	if not auto and not _tutorial_kind().is_empty() and selection_guide.begin():
+		return
+	start()
+
 func start():
 	if (not testing and catalog.is_empty()) or not music.stream or Store.count(data,level)==0: return
 	if state == EFFECT_TEST: _set_preview_visible(false)
@@ -784,17 +842,23 @@ func start():
 	effects.reset()
 	$PauseMenu/Card/Detail.hide()
 	has_fx = Store.has_fx(data,level)
+	tutorial = "" if testing or effect_test else _tutorial_kind()
+	$Game/Left.visible = tutorial.is_empty()
+	$Game/Highway/Cover.visible = tutorial.is_empty()
+	health.visible = tutorial.is_empty()
+	timing.visible = tutorial.is_empty() and timing.opacity > 0
+	guide.visible = not tutorial.is_empty()
 	if replaying:
 		run.cursor=0
 	else:
 		run=Replay.new()
-		run.mouse_fx = has_fx and not auto and settings.mouse_fx.button_pressed
-		run.mode=lane_mode if not testing else 0
+		run.mouse_fx = has_fx and not auto and _uses_mouse(tutorial)
+		run.mode=lane_mode if not testing and tutorial.is_empty() else 0
 		run.layout=Rules.order(run.mode)
 		run.offset=offset_ms
 		run.visual=visual_ms
-		run.speed=speed
-	_update_key_labels(run.mouse_fx)
+		run.speed=_play_speed(tutorial)
+	_update_key_labels(run.mouse_fx or tutorial=="mouse")
 	mode_label.text = ("REPLAY   /   UNRANKED" if replaying else "AUTO   /   UNRANKED" if auto else "PRACTICE   /   UNRANKED" if practice else "")
 	if replaying: mode_label.text+="\nSPACE   Pause     R   Restart     Q   Back"
 	if effect_test: mode_label.text = "X TEST   /   UNRANKED" + ("   /   AUTO" if auto else "")
@@ -849,6 +913,8 @@ func start():
 	if notes.is_empty() and not testing:
 		menu()
 		return
+	if not tutorial.is_empty() and not practice:
+		run_first = _tutorial_start(notes[0].raw)
 	end_clock = _finish_time(chart_end,run_last,run.offset/1000.0,testing or practice)
 	if practice: end_clock = maxf(end_clock,run_last)
 	if notes.is_empty() and testing:
@@ -859,7 +925,8 @@ func start():
 		menu()
 		scoreboard.get_node("Hint").text="Incompatible replay"
 		return
-	stats = run.new_stats(notes)
+	# Keep judgement and replay scoring, but never fail a lesson on HP.
+	stats = run.new_stats(notes) if tutorial.is_empty() else RunStats.new(notes.size(),notes,[0,0,0,0,0])
 	previous_best = 0 if testing else config.get_value("scores",record_key(),0)
 	fast = 0
 	slow = 0
@@ -895,6 +962,9 @@ func start():
 	board.get_node("Feedback").modulate.a = 0
 	timing.clear()
 	health.reset()
+	if not tutorial.is_empty():
+		guide.begin(tutorial=="mouse",settings,strike_y,"리플레이 재생 중" if replaying else mode_label.text)
+		guide.advance(clock,notes,cursor,active)
 	update_score()
 	music.stop()
 	effects.wave_mode = has_fx and not effect_test and settings.fx_visual.selected == 1
@@ -977,11 +1047,16 @@ func spawn(note):
 		note.body = body
 	# Draw FX behind regular notes, including when reusing pooled bars.
 	if fx: note_area.move_child(bar, 0)
+	if not tutorial.is_empty(): guide.label_note(bar,lane)
 	note.bar = bar
 	active.append(note)
 
 func recycle(note: Dictionary):
 	if not note.has("bar"): return
+	var tag = note.bar.get_node_or_null("GuideKey")
+	if tag:
+		note.bar.remove_child(tag)
+		tag.queue_free()
 	note.bar.hide()
 	free_bars[note.pool].append(note.bar)
 	note.erase("bar")
@@ -1214,7 +1289,8 @@ func _process(delta):
 	var length := end_clock
 	var from := run_first
 	$Game/Right/Progress.size.x = 265*clampf((clock-from) / maxf(0.001,length-from),0,1)
-	$Game/Right/Time.text = duration(maxf(clock,0))+"   /   "+duration(length)
+	var origin := from if not tutorial.is_empty() and not practice else 0.0
+	$Game/Right/Time.text = duration(maxf(clock-origin,0))+"   /   "+duration(length-origin)
 	display_score = lerpf(display_score,score(),1.0-exp(-31*delta))
 	$Game/Right/Score.text = number(roundi(display_score))
 	update_keys(delta)
@@ -1256,6 +1332,7 @@ func _process(delta):
 		else:
 			position_note(note,scroll_now)
 		if state != PLAY: return
+	if not tutorial.is_empty(): guide.advance(clock,notes,cursor,active)
 	music_fx.advance(clock)
 	health.advance(delta)
 	for i in range(missed_bars.size()-1, -1, -1):
@@ -1274,6 +1351,11 @@ func show_panel(mark := RunStats.NONE, new_record := false):
 	$PauseMenu.present(mark, $Game/Left/Cover.texture, data.title,
 			_difficulty_name() + "    /    %s BPM" % String.num(data.bpm,4), score(), peak, counts, stats.hp, new_record)
 	var hits: int = cursor - active.size() - counts[4]
+	if not tutorial.is_empty():
+		$PauseMenu/Card/Health.text = "%d / %d" % [hits,notes.size()]
+		if mark != RunStats.NONE:
+			$PauseMenu/Card/Header.text = "연습 완료"
+			$PauseMenu/Card/Info.text = "%d개 중 %d개 성공   ·   Enter로 다시 연습" % [notes.size(),hits]
 	$PauseMenu.stats(accuracy(),fast,slow,error_sum / maxi(1,hits),score()-previous_best,
 			score_bins,count_bins,mark,previous_best > 0)
 
@@ -1648,6 +1730,10 @@ func move_track(step: int):
 	select_track(step)
 
 func _input(event):
+	if selection_guide.visible:
+		get_viewport().set_input_as_handled()
+		selection_guide.handle(event)
+		return
 	var received_us := Time.get_ticks_usec()
 	if _mouse_fx_enabled():
 		# Ignore mouse events synthesized from touch (and vice versa).
@@ -1772,7 +1858,7 @@ func _input(event):
 				scoreboard.selected=-1
 				scoreboard.render()
 			var item = item_at(event.position)
-			if item == $Menu/Start: start()
+			if item == $Menu/Start: _start_from_menu()
 			elif item == $Menu/Deck/Cover: move_track(1)
 			elif item in tabs and Store.count(data,tabs.find(item))>0:
 				level = tabs.find(item)
@@ -1819,10 +1905,11 @@ func _input(event):
 							preferred_level=level
 							break
 				KEY_F6: _cycle_mode()
-				KEY_MINUS: speed = maxf(0.6,snappedf(speed-0.1,0.1))
-				KEY_EQUAL, KEY_PLUS: speed = minf(5.0,snappedf(speed+0.1,0.1))
+				KEY_MINUS, KEY_EQUAL, KEY_PLUS:
+					if not _tutorial_kind().is_empty(): return
+					speed = clampf(snappedf(speed + (-0.1 if key==KEY_MINUS else 0.1),0.1),0.6,5.0)
 				KEY_ENTER, KEY_KP_ENTER:
-					start()
+					_start_from_menu()
 					return
 				_: return
 			refresh_settings()
